@@ -1,0 +1,39 @@
+[project]
+name = "python-ai-simulation-lab"
+version = "0.1.0"
+description = "AI-powered simulation experiments using Python and GPU acceleration"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "mypy>=2.3.0",
+    "pytest>=9.1.1",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.16.0",
+]
+
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "I",
+    "B",
+]
+
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+
+
+[tool.pytest.ini_options]
+testpaths = [
+    "tests",
+]
