@@ -24,6 +24,8 @@ class AnalysisThresholds(BaseModel):
     practical_zero: float = Field(default=0.1, ge=0)
     bootstrap_samples: int = Field(default=2000, ge=100)
     random_seed: int = 42
+    # Taste drift splits first ratings, in chronological order, into windows of this size.
+    drift_window_size: int = Field(default=10, ge=2)
 
 
 class Settings(BaseSettings):

@@ -62,7 +62,9 @@ class TrackSummary:
     pseudonym: str
     title: str
     artists: tuple[str, ...]
+    artist_ids: tuple[int, ...]
     album: str | None
+    album_id: int | None
     image_url: str | None
     spotify_url: str | None
     metadata_source: MetadataSource
@@ -130,7 +132,9 @@ def summarize(track: Track) -> TrackSummary:
         pseudonym=track.pseudonym,
         title=track.title,
         artists=tuple(link.artist.name for link in track.artist_links),
+        artist_ids=tuple(link.artist_id for link in track.artist_links),
         album=track.album.title if track.album else None,
+        album_id=track.album_id,
         image_url=track.album.image_url if track.album else None,
         spotify_url=track.spotify_url,
         metadata_source=track.metadata_source,

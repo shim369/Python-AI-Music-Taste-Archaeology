@@ -8,7 +8,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.orm.interfaces import ORMOption
 
-from music_taste.database.models import Album, Artist, Tag, Track, TrackArtist, TrackTag
+from music_taste.database.models import (
+    Album,
+    Artist,
+    RatingEvent,
+    Tag,
+    Track,
+    TrackArtist,
+    TrackTag,
+)
 
 
 def _track_with_relations() -> tuple[ORMOption, ...]:
@@ -107,3 +115,12 @@ class TagRepository:
     def delete(self, tag: Tag) -> None:
         self._session.delete(tag)
         self._session.flush()
+
+
+class RatingEventRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def list_all(self) -> Sequence[RatingEvent]:
+        stmt = select(RatingEvent).order_by(RatingEvent.occurred_at, RatingEvent.id)
+        return self._session.scalars(stmt).all()
