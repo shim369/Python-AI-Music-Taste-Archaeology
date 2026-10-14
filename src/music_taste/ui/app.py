@@ -5,7 +5,7 @@ from __future__ import annotations
 import streamlit as st
 
 from music_taste.config import get_settings
-from music_taste.ui.bootstrap import get_session_factory
+from music_taste.ui.bootstrap import get_engine
 from music_taste.ui.components.integration_status import render_integration_status
 from music_taste.ui.pages import (
     ai_insights,
@@ -19,7 +19,7 @@ from music_taste.ui.pages import (
 
 def main() -> None:
     st.set_page_config(page_title="AI Music Taste Archaeology", layout="wide")
-    get_session_factory()
+    get_engine()  # applies migrations on first run
     render_integration_status(get_settings())
 
     navigation = st.navigation(
