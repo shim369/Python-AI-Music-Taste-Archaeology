@@ -120,3 +120,5 @@ class StoredToken(_Lenient):
     refresh_token: str = Field(repr=False)
     expires_at: datetime
     scope: str = ""
+    # From GET /me, so the UI can show which account is connected without another request.
+    display_name: str | None = None

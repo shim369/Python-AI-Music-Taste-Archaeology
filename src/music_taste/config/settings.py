@@ -61,6 +61,10 @@ class Settings(BaseSettings):
         return self.data_dir / "secrets"
 
     @property
+    def spotify_token_path(self) -> Path:
+        return self.secrets_dir / "spotify_token.json"
+
+    @property
     def backups_dir(self) -> Path:
         return self.data_dir / "backups"
 

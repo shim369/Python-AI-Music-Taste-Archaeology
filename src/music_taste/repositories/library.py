@@ -39,6 +39,9 @@ class TrackRepository:
     def get_by_key(self, normalized_key: str) -> Track | None:
         return self._session.scalar(select(Track).where(Track.normalized_key == normalized_key))
 
+    def get_by_spotify_id(self, spotify_id: str) -> Track | None:
+        return self._session.scalar(select(Track).where(Track.spotify_id == spotify_id))
+
     def list_all(self) -> Sequence[Track]:
         stmt = select(Track).options(*_track_with_relations()).order_by(Track.created_at, Track.id)
         return self._session.scalars(stmt).all()
@@ -66,10 +69,16 @@ class ArtistRepository:
         )
         return self._session.scalar(stmt)
 
+    def get_by_spotify_id(self, spotify_id: str) -> Artist | None:
+        return self._session.scalar(select(Artist).where(Artist.spotify_id == spotify_id))
+
 
 class AlbumRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def get_by_spotify_id(self, spotify_id: str) -> Album | None:
+        return self._session.scalar(select(Album).where(Album.spotify_id == spotify_id))
 
     def find_for_artist(self, title: str, primary_artist_id: int) -> Album | None:
         """An album is only reused when the same primary artist already has a track on it.

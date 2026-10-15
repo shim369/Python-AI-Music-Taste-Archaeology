@@ -49,3 +49,12 @@ class SpotifyRequestError(SpotifyError):
     def __init__(self, status: int, message: str) -> None:
         self.status = status
         super().__init__(f"Spotify API エラー（{status}）: {message}")
+
+
+class SpotifyResponseError(SpotifyError):
+    """A successful response whose body does not match what the app expects."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Spotify の応答を解釈できませんでした。API の仕様が変わった可能性があります。"
+        )
