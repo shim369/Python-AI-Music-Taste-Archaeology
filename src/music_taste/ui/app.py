@@ -7,6 +7,7 @@ import streamlit as st
 from music_taste.config import get_settings
 from music_taste.ui.bootstrap import get_engine
 from music_taste.ui.components.integration_status import render_integration_status
+from music_taste.ui.components.spotify import handle_oauth_callback
 from music_taste.ui.pages import (
     ai_insights,
     dashboard,
@@ -15,13 +16,24 @@ from music_taste.ui.pages import (
     spotify_import,
     taste_analysis,
 )
+from music_taste.utils.logging import configure_logging
 
 
 def main() -> None:
     st.set_page_config(page_title="AI Music Taste Archaeology", layout="wide")
+    settings = get_settings()
+    configure_logging(settings.log_level)
     get_engine()  # applies migrations on first run
-    render_integration_status(get_settings())
+    # Spotify redirects to the root URL; finish the login before any page renders.
+    returned_from_spotify = settings.spotify_enabled and handle_oauth_callback(settings)
+    render_integration_status(settings)
 
+    spotify_page = st.Page(
+        spotify_import.render,
+        title=spotify_import.TITLE,
+        url_path="spotify",
+        icon=":material/download:",
+    )
     navigation = st.navigation(
         {
             "Library": [
@@ -38,12 +50,7 @@ def main() -> None:
                     url_path="library",
                     icon=":material/library_music:",
                 ),
-                st.Page(
-                    spotify_import.render,
-                    title=spotify_import.TITLE,
-                    url_path="spotify",
-                    icon=":material/download:",
-                ),
+                spotify_page,
             ],
             "Analysis": [
                 st.Page(
@@ -67,6 +74,8 @@ def main() -> None:
             ],
         }
     )
+    if returned_from_spotify:
+        st.switch_page(spotify_page)
     navigation.run()
 
 
