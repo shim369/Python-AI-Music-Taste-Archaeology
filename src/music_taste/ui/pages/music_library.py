@@ -15,7 +15,7 @@ from music_taste.services.library import (
     TrackSummary,
 )
 from music_taste.ui.bootstrap import open_session
-from music_taste.ui.components.labels import ORIGIN_LABELS, VERDICT_LABELS
+from music_taste.ui.components.labels import ORIGIN_LABELS, SPOTIFY_ATTRIBUTION, VERDICT_LABELS
 from music_taste.ui.components.track_editor import (
     EditorResult,
     render_track_editor,
@@ -67,6 +67,7 @@ def _tracks_frame(tracks: list[TrackSummary]) -> pd.DataFrame:
             "タグ": [", ".join(t.tags) for t in tracks],
             "タグ付け完了": [t.tags_reviewed for t in tracks],
             "登録元": ["、".join(ORIGIN_LABELS[o] for o in t.origins) for t in tracks],
+            "Spotify": [t.spotify_url for t in tracks],
         }
     )
 
@@ -101,8 +102,13 @@ def _render_list_tab() -> None:
         on_select="rerun",
         selection_mode="single-row",
         key="library_table",
-        column_config={"点数": st.column_config.NumberColumn(format="%d")},
+        column_config={
+            "点数": st.column_config.NumberColumn(format="%d"),
+            "Spotify": st.column_config.LinkColumn(display_text="開く"),
+        },
     )
+    if any(t.spotify_url for t in tracks):
+        st.caption(SPOTIFY_ATTRIBUTION)
     st.download_button(
         "CSVでエクスポート（全曲）",
         data=tracks_to_csv(all_tracks),

@@ -7,9 +7,9 @@ from dataclasses import dataclass
 
 import streamlit as st
 
-from music_taste.database.models import Verdict
+from music_taste.database.models import MetadataSource, Verdict
 from music_taste.services.library import TagSummary, TrackSummary
-from music_taste.ui.components.labels import ORIGIN_LABELS, VERDICT_LABELS
+from music_taste.ui.components.labels import ORIGIN_LABELS, SPOTIFY_ATTRIBUTION, VERDICT_LABELS
 
 NO_SCORE = "なし"
 SCORE_OPTIONS: list[str | int] = [NO_SCORE, 1, 2, 3, 4, 5]
@@ -37,6 +37,8 @@ def render_track_header(track: TrackSummary) -> None:
     if track.spotify_url:
         meta.append(f"[Spotifyで開く]({track.spotify_url})")
     body.caption(" ・ ".join(meta))
+    if track.metadata_source is MetadataSource.SPOTIFY:
+        body.caption(SPOTIFY_ATTRIBUTION)
 
 
 def render_track_editor(

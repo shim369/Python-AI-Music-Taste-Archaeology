@@ -14,6 +14,9 @@ VERDICT_LABELS: dict[Verdict, str] = {
     Verdict.UNRATED: "未評価",
 }
 
+# Policy II.4.1 / II.4.2: say that the metadata comes from Spotify and link back to it.
+SPOTIFY_ATTRIBUTION = "楽曲情報・ジャケット画像の提供元: Spotify"
+
 ORIGIN_LABELS: dict[TrackOriginKind, str] = {
     TrackOriginKind.MANUAL: "手動登録",
     TrackOriginKind.SEARCH: "Spotify検索",
