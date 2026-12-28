@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
@@ -18,6 +19,7 @@ from music_taste.schemas.spotify import StoredToken
 from music_taste.services.spotify.auth import TOKEN_URL
 from music_taste.services.spotify.client import API_BASE
 from music_taste.services.spotify.factory import token_store
+from music_taste.services.spotify.pkce import PLAYLIST_SCOPES
 from tests.spotify_data import search_json, token_json, track_json
 
 REDIRECT = "https://music.example.com/api/spotify/callback"
@@ -62,6 +64,19 @@ def test_status(api: TestClient) -> None:
     assert status["configured"] is True and status["connected"] is True
     assert status["display_name"] == "Tester"
     assert status["attribution"]
+    assert status["playlist_ready"] is False
+
+
+def test_playlist_permission_is_reported(api: TestClient) -> None:
+    token_store(get_settings(), get_engine()).save(
+        StoredToken(
+            access_token="a",
+            refresh_token="r",
+            expires_at=utc_now() + timedelta(hours=1),
+            scope=" ".join(PLAYLIST_SCOPES),
+        )
+    )
+    assert api.get("/api/spotify/status").json()["playlist_ready"] is True
 
 
 def test_not_configured(api: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -79,6 +94,7 @@ def test_login_round_trip(api: TestClient, router: respx.MockRouter) -> None:
     params = parse_qs(urlparse(url).query)
     assert params["redirect_uri"] == [REDIRECT]
     assert params["code_challenge_method"] == ["S256"]
+    assert set(PLAYLIST_SCOPES).issubset(params["scope"][0].split())
     router.post(TOKEN_URL).respond(200, json=token_json())
     router.get(f"{API_BASE}/me").respond(200, json={"id": "u1", "display_name": "Tester"})
 
@@ -189,3 +205,100 @@ def test_disconnect_needs_confirmation_and_deletes_spotify_data(api: TestClient)
     assert summary == {"deleted_tracks": 0, "unlinked_tracks": 0}
     assert api.get("/api/spotify/status").json()["connected"] is False
     assert count(Track) == 1
+
+
+def test_playlist_list_paginates_and_ignores_removed_items(
+    api: TestClient, router: respx.MockRouter
+) -> None:
+    connect()
+    route = router.get(f"{API_BASE}/me/playlists").respond(
+        200,
+        json={
+            "items": [None, {"id": "p1", "name": "My list", "images": []}],
+            "offset": 50,
+            "total": 102,
+            "next": "more",
+        },
+    )
+    result = api.get("/api/spotify/playlists", params={"offset": 50}).json()
+    assert dict(route.calls.last.request.url.params) == {"limit": "50", "offset": "50"}
+    assert result["has_next"] is True and result["total"] == 102
+    assert result["items"][0]["spotify_url"] == "https://open.spotify.com/playlist/p1"
+
+
+def test_create_playlist_uses_selected_scores_and_skips_manual_tracks(
+    api: TestClient, router: respx.MockRouter
+) -> None:
+    connect()
+    for tid, score in (("t1", 4), ("t2", 5), ("t3", 3)):
+        router.get(f"{API_BASE}/tracks/{tid}").respond(200, json=track_json(tid, tid))
+        api.post("/api/spotify/tracks", json={"spotify_id": tid})
+        track = next(t for t in api.get("/api/tracks").json() if t["title"] == tid)
+        api.put(f"/api/tracks/{track['id']}/rating", json={"verdict": "like", "score": score})
+    manual = api.post("/api/tracks", json={"title": "Manual", "artists": ["Me"]}).json()["track"]
+    api.put(f"/api/tracks/{manual['id']}/rating", json={"verdict": "like", "score": 5})
+    create = router.post(f"{API_BASE}/me/playlists").respond(
+        201, json={"id": "p1", "name": "Favorites", "public": True}
+    )
+    add = router.post(f"{API_BASE}/playlists/p1/items").respond(201, json={"snapshot_id": "s"})
+
+    response = api.post(
+        "/api/spotify/playlists", json={"name": " Favorites ", "scores": [4, 5], "public": True}
+    )
+
+    assert response.status_code == 200
+    assert (response.json()["added"], response.json()["skipped"]) == (2, 1)
+    assert json.loads(create.calls.last.request.content) == {"name": "Favorites", "public": True}
+    assert json.loads(add.calls.last.request.content) == {
+        "uris": ["spotify:track:t1", "spotify:track:t2"]
+    }
+
+
+def test_playlist_rejects_empty_selection_and_reports_partial_failure(
+    api: TestClient, router: respx.MockRouter
+) -> None:
+    connect()
+    assert (
+        api.post(
+            "/api/spotify/playlists", json={"name": "X", "scores": [], "public": False}
+        ).status_code
+        == 422
+    )
+    assert (
+        api.post(
+            "/api/spotify/playlists", json={"name": "X", "scores": [5], "public": False}
+        ).json()["code"]
+        == "no_playlist_tracks"
+    )
+    router.get(f"{API_BASE}/tracks/t1").respond(200, json=track_json("t1"))
+    api.post("/api/spotify/tracks", json={"spotify_id": "t1"})
+    track = api.get("/api/tracks").json()[0]
+    api.put(f"/api/tracks/{track['id']}/rating", json={"verdict": "like", "score": 5})
+    router.post(f"{API_BASE}/me/playlists").respond(201, json={"id": "p1", "name": "X"})
+    add = router.post(f"{API_BASE}/playlists/p1/items").respond(500)
+
+    response = api.post(
+        "/api/spotify/playlists", json={"name": "X", "scores": [5], "public": False}
+    )
+    assert response.status_code == 502
+    assert response.json()["code"] == "playlist_partially_created"
+    assert "https://open.spotify.com/playlist/p1" in response.json()["detail"]
+    assert add.call_count == 1
+
+
+def test_playlist_create_unknown_result_warns_before_retry(
+    api: TestClient, router: respx.MockRouter
+) -> None:
+    connect()
+    router.get(f"{API_BASE}/tracks/t1").respond(200, json=track_json("t1"))
+    api.post("/api/spotify/tracks", json={"spotify_id": "t1"})
+    track = api.get("/api/tracks").json()[0]
+    api.put(f"/api/tracks/{track['id']}/rating", json={"verdict": "like", "score": 5})
+    route = router.post(f"{API_BASE}/me/playlists").respond(503)
+
+    response = api.post(
+        "/api/spotify/playlists", json={"name": "X", "scores": [5], "public": False}
+    )
+    assert response.status_code == 502
+    assert "再試行する前に" in response.json()["detail"]
+    assert route.call_count == 1
