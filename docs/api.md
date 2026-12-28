@@ -49,7 +49,7 @@ MUSIC_TASTE_COOKIE_SECURE=false uv run uvicorn music_taste.api.main:app --reload
 |---|---|---|
 | GET | `/api/spotify/status` | 設定済みか、接続中か、アカウント名 |
 | POST | `/api/spotify/login` | Spotify の同意画面の URL を返す。画面はこの URL に移動する |
-| GET | `/api/spotify/callback` | Spotify から戻る先（`MUSIC_TASTE_SPOTIFY_REDIRECT_URI`）。終わると `MUSIC_TASTE_SPOTIFY_RETURN_PATH?spotify=connected` か `?spotify=error&reason=cancelled|failed|unavailable` に移動する |
+| GET | `/api/spotify/callback` | Spotify から戻る先（`MUSIC_TASTE_SPOTIFY_REDIRECT_URI`）。終わると `MUSIC_TASTE_SPOTIFY_RETURN_PATH`（既定 `/spotify`）に `?spotify=connected` か `?spotify=error&reason=cancelled|failed|unavailable` に移動する |
 | GET | `/api/spotify/search` | 検索 `q`, `offset`（1回10件まで）。登録済みの曲には `in_library: true` |
 | POST | `/api/spotify/tracks` | 検索結果の1曲を登録 `{"spotify_id"}` |
 | POST | `/api/spotify/import` | ライブラリから取り込み `{"sources": ["saved", "top_short", ...], "saved_max": 200}`。取り込み元ごとに保存するので、途中で失敗しても前の分は残る |

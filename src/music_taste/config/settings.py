@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     # Calendar months for the monthly view are counted in this time zone.
     timezone: str = "Asia/Tokyo"
     # Where the browser lands after the Spotify login on the web app (a same-site path).
-    spotify_return_path: str = "/"
+    spotify_return_path: str = "/spotify"
 
     thresholds: AnalysisThresholds = AnalysisThresholds()
 
