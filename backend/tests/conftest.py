@@ -37,6 +37,7 @@ def isolated_settings(
         "MUSIC_TASTE_SPOTIFY_REDIRECT_URI",
         "MUSIC_TASTE_GEMINI_API_KEY",
         "MUSIC_TASTE_GEMINI_MODEL",
+        "VERCEL",
     ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))  # no stray .env is picked up

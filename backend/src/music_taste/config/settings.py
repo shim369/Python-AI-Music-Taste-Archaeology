@@ -47,6 +47,9 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("MUSIC_TASTE_DATABASE_URL", "DATABASE_URL", "POSTGRES_URL"),
     )
+    # Vercel sets VERCEL=1 during builds and in functions. There the file system does not
+    # keep files, so the app needs a hosted database and never falls back to SQLite.
+    on_vercel: bool = Field(default=False, validation_alias="VERCEL")
     # None: migrate on startup only for the local SQLite file. A hosted database is
     # migrated once per deploy with `music-taste migrate`.
     auto_migrate: bool | None = None
@@ -119,6 +122,11 @@ class Settings(BaseSettings):
     @property
     def uses_sqlite(self) -> bool:
         return self.resolved_database_url.startswith("sqlite")
+
+    @property
+    def database_missing(self) -> bool:
+        """True on Vercel before a hosted database (DATABASE_URL) is connected."""
+        return self.on_vercel and self.uses_sqlite
 
     @property
     def should_auto_migrate(self) -> bool:

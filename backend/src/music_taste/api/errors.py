@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from music_taste.api.deps import DatabaseNotConfiguredError
 from music_taste.services.library.service import (
     DuplicateTrackError,
     LibraryError,
@@ -53,6 +54,11 @@ def _spotify_error(_request: Request, exc: Exception) -> JSONResponse:
     return error_response(502, "spotify_unavailable", message)
 
 
+def _database_not_configured(_request: Request, exc: Exception) -> JSONResponse:
+    return error_response(503, "database_not_configured", str(exc))
+
+
 def install_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(DatabaseNotConfiguredError, _database_not_configured)
     app.add_exception_handler(LibraryError, _library_error)
     app.add_exception_handler(SpotifyError, _spotify_error)

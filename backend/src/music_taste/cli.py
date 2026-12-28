@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     migrate.add_argument(
         "--hosted",
         action="store_true",
-        help="fail instead of migrating a local SQLite file when no hosted database is set "
+        help="skip, instead of creating a local SQLite file, when no hosted database is set "
         "(used by the Vercel build)",
     )
 
@@ -48,12 +48,15 @@ def main(argv: list[str] | None = None) -> int:
 def _migrate(*, hosted: bool) -> int:
     settings = get_settings()
     if hosted and settings.uses_sqlite:
+        # Do not fail the build: the first import of the project usually runs before the
+        # database is connected. The API answers 503 until DATABASE_URL is set and the
+        # project is deployed again, which then runs the migrations.
         print(
-            "no hosted database is set: add DATABASE_URL (or MUSIC_TASTE_DATABASE_URL) "
-            "to the environment of this deployment",
+            "WARNING: skipped database migrations because no hosted database is set. "
+            "Connect Postgres (DATABASE_URL or MUSIC_TASTE_DATABASE_URL) and redeploy.",
             file=sys.stderr,
         )
-        return 2
+        return 0
     upgrade_to_head(settings.resolved_database_url)
     print("database is at the latest revision")
     return 0

@@ -18,11 +18,23 @@ from music_taste.security import LoginService
 SESSION_COOKIE = "mt_session"
 
 
+class DatabaseNotConfiguredError(Exception):
+    """Deployed on Vercel without a hosted database."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "データベースがまだつながっていません。Vercel に DATABASE_URL を設定して、"
+            "もう一度デプロイしてください。"
+        )
+
+
 @lru_cache
 def get_engine() -> Engine:
     # The local SQLite file is migrated on first use. A hosted database is migrated once
     # per deploy by the Vercel build (`music-taste migrate --hosted`), not per request.
     settings = get_settings()
+    if settings.database_missing:
+        raise DatabaseNotConfiguredError
     url = settings.resolved_database_url
     if settings.should_auto_migrate:
         upgrade_to_head(url)

@@ -10,8 +10,8 @@ Vercel の Services（ベータ版）を使い、同じドメインで `/api/...
 | 設定 | リポジトリのルートの `vercel.json`。サービス `web`（`web/`）と `api`（`backend/`）、`/api/(.*)` → `api`、`/(.*)` → `web` |
 | API の入口 | `backend/main.py` の `app`（`main:app`）。Python の関数として動き、最長60秒 |
 | Python の版と依存 | `backend/.python-version`（3.13）と `backend/pyproject.toml`・`backend/uv.lock` |
-| マイグレーション | API のビルドのとき `music-taste migrate --hosted` が走る（`backend/pyproject.toml` の `[tool.vercel.scripts]`）。DB の接続先がないとビルドが止まる |
-| データベース | Postgres（`DATABASE_URL`）。Vercel の関数はファイルを残せないので SQLite は使えない |
+| マイグレーション | API のビルドのとき `music-taste migrate --hosted` が走る（`backend/pyproject.toml` の `[tool.vercel.scripts]`）。DB の接続先がまだないときは、警告を出してマイグレーションを飛ばす（ビルドは止めない） |
+| データベース | Postgres（`DATABASE_URL`）。Vercel の関数はファイルを残せないので SQLite は使えない。DB がつながるまで、API は「データベースがまだつながっていません」（503）を返し、ログイン画面にもそう出る |
 | ログイン | 自分専用のユーザー名とパスワード。Cookie は HttpOnly・Secure・SameSite=Lax |
 
 ## Shim さんがやること
@@ -36,6 +36,7 @@ uv run music-taste hash-password   # → MUSIC_TASTE_LOGIN_PASSWORD_HASH（パ�
 
 1. New Project でこのリポジトリを取り込みます。Root Directory はリポジトリのルートのまま（`vercel.json` がある場所）にします。
 2. `vercel.json` の `services` が読まれ、`web` と `api` の2つが作られます。Framework Preset などは変えなくて大丈夫です。
+   最初のデプロイは DB がつながる前に走るので、ビルドログに `skipped database migrations` という警告が出ます。手順4のあとにもう一度デプロイ（Redeploy）すると、そこでマイグレーションが走ります。
 3. Services はベータ版です。取り込みの画面でうまく認識されないときは教えてください。
 
 ### 4. 環境変数を入れる（Settings → Environment Variables）
@@ -51,7 +52,9 @@ uv run music-taste hash-password   # → MUSIC_TASTE_LOGIN_PASSWORD_HASH（パ�
 
 プレビュー（PR ごとのデプロイ）でも API のビルドがマイグレーションを流します。
 本番の DB をプレビューで書き換えないよう、`DATABASE_URL` は Production だけに入れるか、プレビュー用に別の DB（Neon ならブランチ）を入れてください。
-Production だけに入れた場合、プレビューは「DB の接続先がない」というメッセージでビルドが止まります。
+Production だけに入れた場合、プレビューはマイグレーションを飛ばしてデプロイされ、画面には「データベースがまだつながっていません」と出ます。
+
+環境変数を入れたら、Deployments から最新のデプロイを Redeploy します（環境変数は新しいデプロイから使われます）。ビルドログに `database is at the latest revision` と出れば、マイグレーションは済んでいます。
 
 ### 5. Spotify Developer Dashboard
 
