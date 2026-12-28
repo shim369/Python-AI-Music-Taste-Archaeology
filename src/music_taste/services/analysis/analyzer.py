@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, tzinfo
 
 import numpy as np
 import pandas as pd
@@ -35,6 +35,7 @@ from music_taste.services.analysis.report import (
     GroupTendency,
     HighLowComparison,
     MeanEstimate,
+    MonthlyTaste,
     RateEstimate,
     TagPrevalence,
     TagRelationship,
@@ -338,6 +339,61 @@ def high_low(
     )
 
 
+def first_ratings(
+    events: Sequence[RatingEventRow], existing_track_ids: set[int]
+) -> tuple[list[RatingEventRow], dict[int, int]]:
+    """Each existing track's first non-unrated event, oldest first, and rated-event counts."""
+    first: dict[int, RatingEventRow] = {}
+    rated_events_per_track: dict[int, int] = {}
+    for event in sorted(events, key=lambda e: e.occurred_at):
+        if event.track_id not in existing_track_ids or event.verdict is Verdict.UNRATED:
+            continue
+        rated_events_per_track[event.track_id] = rated_events_per_track.get(event.track_id, 0) + 1
+        first.setdefault(event.track_id, event)
+    return sorted(first.values(), key=lambda e: e.occurred_at), rated_events_per_track
+
+
+def monthly(
+    events: Sequence[RatingEventRow],
+    existing_track_ids: set[int],
+    t: AnalysisThresholds,
+    zone: tzinfo,
+) -> list[MonthlyTaste]:
+    """Like-rate of first ratings per calendar month, with the months in between filled in.
+
+    Like `drift`, a later re-rating does not move a track to another month or change the
+    verdict counted for it.
+    """
+    ordered, _ = first_ratings(events, existing_track_ids)
+    if not ordered:
+        return []
+    by_month: dict[tuple[int, int], list[RatingEventRow]] = {}
+    for event in ordered:
+        local = event.occurred_at.astimezone(zone)
+        by_month.setdefault((local.year, local.month), []).append(event)
+
+    months = []
+    year, month = min(by_month)
+    last = max(by_month)
+    while (year, month) <= last:
+        chunk = by_month.get((year, month), [])
+        counts = {v: sum(1 for e in chunk if e.verdict is v) for v in RATED_VERDICTS}
+        scores = pd.Series([e.score for e in chunk if e.score is not None], dtype=float)
+        months.append(
+            MonthlyTaste(
+                month=f"{year:04d}-{month:02d}",
+                n_like=counts[Verdict.LIKE],
+                n_neutral=counts[Verdict.NEUTRAL],
+                n_dislike=counts[Verdict.DISLIKE],
+                like_rate=rate_estimate(counts[Verdict.LIKE], len(chunk), t),
+                mean_score=mean_estimate(scores),
+                track_ids=[e.track_id for e in chunk],
+            )
+        )
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return months
+
+
 def drift(
     events: Sequence[RatingEventRow], existing_track_ids: set[int], t: AnalysisThresholds
 ) -> Drift:
@@ -346,15 +402,7 @@ def drift(
     The verdict given at the time is used (not today's), so re-rating a song later does not
     rewrite the past. Re-ratings are counted separately.
     """
-    first: dict[int, RatingEventRow] = {}
-    rated_events_per_track: dict[int, int] = {}
-    for event in sorted(events, key=lambda e: e.occurred_at):
-        if event.track_id not in existing_track_ids or event.verdict is Verdict.UNRATED:
-            continue
-        rated_events_per_track[event.track_id] = rated_events_per_track.get(event.track_id, 0) + 1
-        first.setdefault(event.track_id, event)
-
-    ordered = sorted(first.values(), key=lambda e: e.occurred_at)
+    ordered, rated_events_per_track = first_ratings(events, existing_track_ids)
     size = t.drift_window_size
     windows = []
     for index, start in enumerate(range(0, len(ordered), size)):
@@ -392,8 +440,10 @@ def analyze(
     thresholds: AnalysisThresholds,
     *,
     now: datetime | None = None,
+    zone: tzinfo = UTC,
 ) -> TasteReport:
     frame = build_frame(tracks)
+    track_ids = {t.id for t in tracks}
     return TasteReport(
         generated_at=now or utc_now(),
         thresholds=thresholds,
@@ -403,23 +453,40 @@ def analyze(
         albums=album_tendencies(frame, thresholds),
         tags=tag_relationships(frame, tags, thresholds),
         high_low=high_low(frame, tags, thresholds),
-        drift=drift(events, {t.id for t in tracks}, thresholds),
+        drift=drift(events, track_ids, thresholds),
+        monthly=monthly(events, track_ids, thresholds, zone),
     )
 
 
 class AnalysisService:
-    def __init__(self, session: Session, thresholds: AnalysisThresholds) -> None:
+    def __init__(
+        self, session: Session, thresholds: AnalysisThresholds, zone: tzinfo = UTC
+    ) -> None:
         self._library = LibraryService(session)
         self._events = RatingEventRepository(session)
         self._thresholds = thresholds
+        self._zone = zone
 
-    def build_report(self) -> TasteReport:
-        events = [
+    def first_verdicts(self) -> dict[int, Verdict]:
+        """The verdict each track got when it was first rated (what the monthly view counts)."""
+        tracks = {t.id for t in self._library.list_tracks()}
+        ordered, _ = first_ratings(self._event_rows(), tracks)
+        return {e.track_id: e.verdict for e in ordered}
+
+    def _event_rows(self) -> list[RatingEventRow]:
+        return [
             RatingEventRow(
                 track_id=e.track_id, verdict=e.verdict, score=e.score, occurred_at=e.occurred_at
             )
             for e in self._events.list_all()
         ]
+
+    def build_report(self) -> TasteReport:
+        events = self._event_rows()
         return analyze(
-            self._library.list_tracks(), self._library.list_tags(), events, self._thresholds
+            self._library.list_tracks(),
+            self._library.list_tags(),
+            events,
+            self._thresholds,
+            zone=self._zone,
         )

@@ -136,6 +136,19 @@ class Drift(_Model):
     n_rating_changes: int
 
 
+class MonthlyTaste(_Model):
+    """First ratings given in one calendar month, judged by the verdict given at the time."""
+
+    month: str  # "YYYY-MM" in the configured time zone
+    n_like: int
+    n_neutral: int
+    n_dislike: int
+    like_rate: RateEstimate
+    mean_score: MeanEstimate
+    # In the order they were first rated.
+    track_ids: list[int]
+
+
 class TasteReport(_Model):
     generated_at: datetime
     thresholds: AnalysisThresholds
@@ -146,3 +159,5 @@ class TasteReport(_Model):
     tags: list[TagRelationship]
     high_low: HighLowComparison
     drift: Drift
+    # Every month from the first to the last first rating, empty months included.
+    monthly: list[MonthlyTaste]

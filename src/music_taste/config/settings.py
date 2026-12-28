@@ -9,6 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AliasChoices, BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -68,6 +69,10 @@ class Settings(BaseSettings):
     gemini_model: str | None = None
 
     log_level: str = "INFO"
+    # Calendar months for the monthly view are counted in this time zone.
+    timezone: str = "Asia/Tokyo"
+    # Where the browser lands after the Spotify login on the web app (a same-site path).
+    spotify_return_path: str = "/"
 
     thresholds: AnalysisThresholds = AnalysisThresholds()
 
@@ -83,6 +88,27 @@ class Settings(BaseSettings):
         raise ValueError(
             "spotify_redirect_uri must be https, or http on 127.0.0.1 / [::1] (Spotify's rule)"
         )
+
+    @field_validator("timezone")
+    @classmethod
+    def _check_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError(f"unknown time zone: {value}") from None
+        return value
+
+    @field_validator("spotify_return_path")
+    @classmethod
+    def _check_return_path(cls, value: str) -> str:
+        # A path on this site only, so the callback can never redirect elsewhere.
+        if not value.startswith("/") or value.startswith("//") or "\\" in value:
+            raise ValueError("spotify_return_path must be a path such as /spotify")
+        return value
+
+    @property
+    def zone(self) -> ZoneInfo:
+        return ZoneInfo(self.timezone)
 
     @property
     def resolved_database_url(self) -> str:

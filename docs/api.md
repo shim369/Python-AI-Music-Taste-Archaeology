@@ -1,0 +1,59 @@
+# Web API（ステップ2）
+
+Next.js の画面から呼ぶ FastAPI です。`/api/health` と `/api/auth/login` 以外は、ログインしていないと 401 を返します。
+エラーは `{"detail": "<画面に出す文>", "code": "<種類>"}` の形です。
+
+起動（ローカル）:
+
+```sh
+MUSIC_TASTE_COOKIE_SECURE=false uv run uvicorn music_taste.api.main:app --reload
+```
+
+## ログイン
+
+| メソッド | パス | 内容 |
+|---|---|---|
+| POST | `/api/auth/login` | `{"username", "password"}`。成功すると Cookie が付く（204） |
+| POST | `/api/auth/logout` | ログアウト（204） |
+| GET | `/api/auth/me` | ログイン中のユーザー名 |
+
+## 曲・評価・タグ
+
+| メソッド | パス | 内容 |
+|---|---|---|
+| GET | `/api/tracks` | 一覧。`q`（曲名・アーティスト・アルバムの部分一致）、`verdict`（複数可）、`tag_id`（複数可、すべて含む曲）、`origin`、`tags_unreviewed` |
+| POST | `/api/tracks` | 手動登録 `{"title", "artists": [...], "album"}`。同じ曲があれば 409 `duplicate_track` |
+| GET / DELETE | `/api/tracks/{id}` | 1曲の取得・削除 |
+| PUT / DELETE | `/api/tracks/{id}/rating` | 評価 `{"verdict", "score", "comment"}` の保存・取り消し |
+| PUT | `/api/tracks/{id}/tags` | タグの置き換え `{"tag_ids": [...], "reviewed": true}` |
+| GET | `/api/queue` | 評価待ちの件数と次の1曲。`skip` で飛ばす曲を指定 |
+| POST | `/api/queue/{id}` | 評価とタグを一度に保存 `{"rating": {...}, "tag_ids": [...]}` |
+| GET / POST | `/api/tags` | タグの一覧・作成 |
+| PUT / DELETE | `/api/tags/{id}` | タグの名前変更・削除 |
+| POST | `/api/tags/{id}/merge` | `{"target_id"}` に統合して、このタグを削除 |
+| GET | `/api/export/tracks.csv` | 全曲の CSV |
+
+## 分析・月別（ジュークボックス）
+
+| メソッド | パス | 内容 |
+|---|---|---|
+| GET | `/api/analysis` | 分析レポート全体（Streamlit の Taste Analysis と同じ内容＋`monthly`） |
+| GET | `/api/months` | 月ごとの好き率。最初の月から最後の月まで、評価のない月も含む |
+| GET | `/api/months/{YYYY-MM}` | その月の集計と曲目。`verdict_then` はその月に付けた評価 |
+
+月は `MUSIC_TASTE_TIMEZONE`（既定は Asia/Tokyo）の暦月です。各曲は「最初に評価した月」に、そのとき付けた評価で数えます。あとで評価を変えても、過去の月の集計は変わりません。
+
+## Spotify
+
+| メソッド | パス | 内容 |
+|---|---|---|
+| GET | `/api/spotify/status` | 設定済みか、接続中か、アカウント名 |
+| POST | `/api/spotify/login` | Spotify の同意画面の URL を返す。画面はこの URL に移動する |
+| GET | `/api/spotify/callback` | Spotify から戻る先（`MUSIC_TASTE_SPOTIFY_REDIRECT_URI`）。終わると `MUSIC_TASTE_SPOTIFY_RETURN_PATH?spotify=connected` か `?spotify=error&reason=cancelled|failed|unavailable` に移動する |
+| GET | `/api/spotify/search` | 検索 `q`, `offset`（1回10件まで）。登録済みの曲には `in_library: true` |
+| POST | `/api/spotify/tracks` | 検索結果の1曲を登録 `{"spotify_id"}` |
+| POST | `/api/spotify/import` | ライブラリから取り込み `{"sources": ["saved", "top_short", ...], "saved_max": 200}`。取り込み元ごとに保存するので、途中で失敗しても前の分は残る |
+| GET / POST | `/api/spotify/disconnect` | 連携解除で消えるものの件数 / 解除の実行（`{"confirm": true}` が必要） |
+
+Spotify が未接続のときは 403 `spotify_login_required`、回数制限のときは 429 と `Retry-After` を返します。
+曲名などを表示する画面には、レスポンスの `attribution`（「楽曲情報: Spotify」）と Spotify へのリンクを出します。

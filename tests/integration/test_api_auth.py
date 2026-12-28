@@ -1,48 +1,14 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
-from functools import lru_cache
-from pathlib import Path
-
 import pytest
-from fastapi import Depends
 from fastapi.testclient import TestClient
 
-from music_taste.api import create_app
-from music_taste.api.deps import SESSION_COOKIE, get_engine, require_login
+from music_taste.api.deps import SESSION_COOKIE
 from music_taste.config import get_settings
-from music_taste.database.migrate import upgrade_to_head
-from music_taste.security import hash_password
 from music_taste.security.login import MAX_FAILURES
+from tests.integration.conftest import API_PASSWORD
 
-PASSWORD = "a long test password"
-
-
-@lru_cache
-def password_hash() -> str:
-    return hash_password(PASSWORD)
-
-
-@pytest.fixture
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
-    monkeypatch.setenv("MUSIC_TASTE_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("MUSIC_TASTE_LOGIN_USERNAME", "shim")
-    monkeypatch.setenv("MUSIC_TASTE_LOGIN_PASSWORD_HASH", password_hash())
-    monkeypatch.setenv("MUSIC_TASTE_COOKIE_SECURE", "false")  # TestClient talks plain http
-    get_settings.cache_clear()
-    get_engine.cache_clear()
-    upgrade_to_head(get_settings().resolved_database_url)  # done by the deploy, not the app
-
-    app = create_app()
-
-    @app.get("/api/private", dependencies=[Depends(require_login)])
-    def private() -> dict[str, bool]:
-        return {"ok": True}
-
-    with TestClient(app) as c:
-        yield c
-    get_engine().dispose()
-    get_engine.cache_clear()
+PASSWORD = API_PASSWORD
 
 
 def sign_in(client: TestClient, password: str = PASSWORD) -> int:
