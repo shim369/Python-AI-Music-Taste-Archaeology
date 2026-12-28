@@ -40,3 +40,19 @@ def test_upgrade_is_idempotent_and_downgrade_works(tmp_path: Path) -> None:
     remaining = set(inspect(engine).get_table_names()) - {"alembic_version"}
     engine.dispose()
     assert remaining == set()
+
+
+def test_migrations_on_postgres(postgres_url: str) -> None:
+    upgrade_to_head(postgres_url)
+    command.check(alembic_config(postgres_url))
+
+    engine = build_engine(postgres_url)
+    tables = set(inspect(engine).get_table_names()) - {"alembic_version"}
+    engine.dispose()
+    assert tables == set(Base.metadata.tables)
+
+    command.downgrade(alembic_config(postgres_url), "base")
+    engine = build_engine(postgres_url)
+    remaining = set(inspect(engine).get_table_names()) - {"alembic_version"}
+    engine.dispose()
+    assert remaining == set()

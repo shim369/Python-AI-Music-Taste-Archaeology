@@ -20,7 +20,7 @@ from music_taste.services.spotify.auth import TOKEN_URL
 from music_taste.services.spotify.client import API_BASE
 from music_taste.services.spotify.factory import token_store
 from music_taste.services.spotify.importer import SpotifyImporter
-from music_taste.ui.bootstrap import open_session, reset_engine
+from music_taste.ui.bootstrap import get_engine, open_session, reset_engine
 from tests.integration.test_ui_smoke import APP_PATH, page_app
 from tests.spotify_data import search_json, token_json, track_json
 
@@ -41,7 +41,7 @@ def router() -> Iterator[respx.MockRouter]:
 
 
 def login() -> None:
-    token_store(get_settings()).save(
+    token_store(get_settings(), get_engine()).save(
         StoredToken(
             access_token="a",
             refresh_token="r",
@@ -101,7 +101,7 @@ def test_oauth_callback_stores_token_and_opens_spotify_page(router: respx.MockRo
     app.run()
 
     assert not app.exception
-    token = token_store(get_settings()).load()
+    token = token_store(get_settings(), get_engine()).load()
     assert token is not None and token.display_name == "Tester"
     assert pending_count() == 0
     assert "code" not in app.query_params
@@ -115,7 +115,7 @@ def test_oauth_callback_with_unknown_state_shows_error() -> None:
     app.run()
 
     assert not app.exception
-    assert token_store(get_settings()).load() is None
+    assert token_store(get_settings(), get_engine()).load() is None
     assert any("ログイン要求が見つかりません" in e.value for e in app.error)
 
 
@@ -202,7 +202,7 @@ def test_disconnect_deletes_token_and_spotify_tracks() -> None:
     next(b for b in at.button if b.label == "連携を解除してデータを削除").click().run()
 
     assert not at.exception
-    assert token_store(get_settings()).load() is None
+    assert token_store(get_settings(), get_engine()).load() is None
     assert track_count() == 1
     assert link_buttons(at)  # back to the login screen
     assert any("連携を解除しました" in s.value for s in at.success)

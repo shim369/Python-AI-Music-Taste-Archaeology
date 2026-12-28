@@ -8,9 +8,12 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import AliasChoices, BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1"})
 
 
 class AnalysisThresholds(BaseModel):
@@ -38,7 +41,25 @@ class Settings(BaseSettings):
     )
 
     data_dir: Path = Path("data")
-    database_url: str | None = None
+    # Hosting providers (Vercel + Neon, Supabase, ...) set DATABASE_URL or POSTGRES_URL.
+    database_url: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("MUSIC_TASTE_DATABASE_URL", "DATABASE_URL", "POSTGRES_URL"),
+    )
+    # None: migrate on startup only for the local SQLite file. A hosted database is
+    # migrated once per deploy with `music-taste migrate`.
+    auto_migrate: bool | None = None
+
+    # Encrypts the Spotify token stored in the database. Required with a hosted
+    # database; for local SQLite a key file is generated under data/secrets.
+    secret_key: SecretStr | None = None
+
+    # Single-user login for the web API. Create the hash with `music-taste hash-password`.
+    login_username: str | None = None
+    login_password_hash: SecretStr | None = None
+    session_ttl_hours: int = Field(default=24 * 14, ge=1)
+    # Browsers drop Secure cookies on plain http, so local API development sets this to false.
+    cookie_secure: bool = True
 
     spotify_client_id: str | None = None
     spotify_redirect_uri: str = "http://127.0.0.1:8501/"
@@ -50,19 +71,49 @@ class Settings(BaseSettings):
 
     thresholds: AnalysisThresholds = AnalysisThresholds()
 
+    @field_validator("spotify_redirect_uri")
+    @classmethod
+    def _check_redirect_uri(cls, value: str) -> str:
+        # Spotify accepts only https, or http on a loopback address.
+        parts = urlsplit(value)
+        if parts.scheme == "https" and parts.netloc:
+            return value
+        if parts.scheme == "http" and parts.hostname in LOOPBACK_HOSTS:
+            return value
+        raise ValueError(
+            "spotify_redirect_uri must be https, or http on 127.0.0.1 / [::1] (Spotify's rule)"
+        )
+
     @property
     def resolved_database_url(self) -> str:
         if self.database_url:
-            return self.database_url
+            return normalize_database_url(self.database_url)
         return f"sqlite:///{self.data_dir / 'app.db'}"
+
+    @property
+    def uses_sqlite(self) -> bool:
+        return self.resolved_database_url.startswith("sqlite")
+
+    @property
+    def should_auto_migrate(self) -> bool:
+        return self.uses_sqlite if self.auto_migrate is None else self.auto_migrate
 
     @property
     def secrets_dir(self) -> Path:
         return self.data_dir / "secrets"
 
     @property
-    def spotify_token_path(self) -> Path:
+    def legacy_spotify_token_path(self) -> Path:
+        """Where versions before the database token store kept the token."""
         return self.secrets_dir / "spotify_token.json"
+
+    @property
+    def generated_secret_key_path(self) -> Path:
+        return self.secrets_dir / "secret_key"
+
+    @property
+    def login_enabled(self) -> bool:
+        return bool(self.login_username) and self.login_password_hash is not None
 
     @property
     def backups_dir(self) -> Path:
@@ -75,6 +126,14 @@ class Settings(BaseSettings):
     @property
     def gemini_enabled(self) -> bool:
         return self.gemini_api_key is not None and bool(self.gemini_model)
+
+
+def normalize_database_url(url: str) -> str:
+    """Point bare Postgres URLs at the psycopg 3 driver (SQLAlchemy defaults to psycopg2)."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url.removeprefix(prefix)
+    return url
 
 
 @lru_cache
