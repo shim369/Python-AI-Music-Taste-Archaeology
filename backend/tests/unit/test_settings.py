@@ -153,3 +153,15 @@ def test_login_needs_user_name_and_hash(monkeypatch: pytest.MonkeyPatch) -> None
     assert Settings().login_enabled is False
     monkeypatch.setenv("MUSIC_TASTE_LOGIN_PASSWORD_HASH", "scrypt$1$1$1$a$b")
     assert Settings().login_enabled is True
+
+
+def test_vercel_without_a_database_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VERCEL", "1")
+    assert Settings().database_missing
+
+    monkeypatch.setenv("DATABASE_URL", "postgres://u:p@host/db")
+    assert not Settings().database_missing
+
+
+def test_local_sqlite_is_not_missing() -> None:
+    assert not Settings().database_missing

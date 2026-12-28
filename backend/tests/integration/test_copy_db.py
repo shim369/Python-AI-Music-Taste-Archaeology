@@ -106,12 +106,13 @@ def test_cli_migrate_uses_the_configured_database(
         eng.dispose()
 
 
-def test_cli_hosted_migrate_refuses_a_local_sqlite_file(
+def test_cli_hosted_migrate_skips_without_a_hosted_database(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    # The first Vercel import runs before Postgres is connected; the build must not fail.
     monkeypatch.setenv("MUSIC_TASTE_DATA_DIR", str(tmp_path))
 
-    assert main(["migrate", "--hosted"]) == 2
+    assert main(["migrate", "--hosted"]) == 0
 
     assert "DATABASE_URL" in capsys.readouterr().err
     assert not (tmp_path / "app.db").exists()
