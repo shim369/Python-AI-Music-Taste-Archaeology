@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { playhead, progressForTrack, type Track } from "@/lib/tracklist";
+import { usePrefersReducedMotion, useWebGL } from "@/lib/useLoad";
 import type { TurntableMotion } from "./Turntable";
 
 const Turntable = dynamic(() => import("./Turntable"), { ssr: false });
@@ -13,36 +14,13 @@ const Turntable = dynamic(() => import("./Turntable"), { ssr: false });
 // Scroll length per track, in viewport heights.
 const VH_PER_TRACK = 0.9;
 
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReduced(query.matches);
-    const onChange = () => setReduced(query.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
-  return reduced;
-}
-
-function hasWebGL(): boolean {
-  try {
-    const canvas = document.createElement("canvas");
-    return Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
-
 export default function TurntableHome({ tracks }: { tracks: Track[] }) {
   const section = useRef<HTMLElement>(null);
   const motion = useRef<TurntableMotion>({ dropped: 0, play: 0, side: "A" });
   const [active, setActive] = useState(-1);
-  const [webgl, setWebgl] = useState(true);
+  const webgl = useWebGL();
   const reduced = usePrefersReducedMotion();
   const count = tracks.length;
-
-  useEffect(() => setWebgl(hasWebGL()), []);
 
   // Reduced motion: no scroll animation. The needle sits on the chosen track.
   useEffect(() => {

@@ -1,22 +1,38 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 
 import { api } from "@/lib/api";
 
+const LINKS = [
+  { href: "/", label: "Home" },
+  { href: "/months", label: "Jukebox" },
+  { href: "/queue", label: "評価" },
+  { href: "/library", label: "Library" },
+  { href: "/tags", label: "Tags" },
+  { href: "/analysis", label: "Analysis" },
+  { href: "/spotify", label: "Spotify" },
+];
+
 export default function Header() {
   const router = useRouter();
+  const pathname = usePathname();
   async function logout() {
     await api.logout().catch(() => undefined);
     router.replace("/login");
   }
   return (
     <header className="site-header">
-      <p className="brand">MUSIC TASTE ARCHAEOLOGY</p>
+      <Link href="/" className="brand">
+        MUSIC TASTE ARCHAEOLOGY
+      </Link>
       <nav aria-label="メイン">
-        <a href="/" aria-current="page">
-          Home
-        </a>
+        {LINKS.map((link) => (
+          <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined}>
+            {link.label}
+          </Link>
+        ))}
         <button type="button" onClick={logout}>
           ログアウト
         </button>
