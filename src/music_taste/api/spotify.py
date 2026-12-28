@@ -1,0 +1,236 @@
+"""Spotify login (PKCE), search, library import and disconnect.
+
+The login runs entirely on the server: `/login` returns Spotify's consent URL and
+Spotify sends the browser back to `/callback` (MUSIC_TASTE_SPOTIFY_REDIRECT_URI), which
+finishes the login and redirects to MUSIC_TASTE_SPOTIFY_RETURN_PATH with
+`?spotify=connected` or `?spotify=error&reason=...`.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import BaseModel, Field
+
+from music_taste.api.deps import SessionDep, SettingsDep, get_engine, require_login
+from music_taste.api.errors import error_response
+from music_taste.config import Settings
+from music_taste.database import build_session_factory, session_scope
+from music_taste.database.models import TrackOriginKind
+from music_taste.schemas.spotify import SpotifyTrack
+from music_taste.services.spotify.client import SEARCH_LIMIT_MAX
+from music_taste.services.spotify.disconnect import (
+    DisconnectPreview,
+    DisconnectSummary,
+    disconnect_spotify,
+    preview_disconnect,
+)
+from music_taste.services.spotify.errors import SpotifyAuthError, SpotifyError, SpotifyLoginError
+from music_taste.services.spotify.factory import open_spotify, token_store
+from music_taste.services.spotify.importer import (
+    LIBRARY_SOURCES,
+    ImportSummary,
+    SpotifyImporter,
+    fetch_library_source,
+)
+
+router = APIRouter(prefix="/api/spotify", tags=["spotify"], dependencies=[Depends(require_login)])
+
+SAVED_MAX_LIMIT = 2000
+# Shown wherever Spotify metadata is displayed (Spotify Developer Terms).
+ATTRIBUTION = "楽曲情報: Spotify"
+
+
+class SpotifyStatus(BaseModel):
+    configured: bool
+    connected: bool
+    display_name: str | None
+    attribution: str = ATTRIBUTION
+
+
+class LoginStart(BaseModel):
+    authorize_url: str
+
+
+class SearchItem(BaseModel):
+    spotify_id: str
+    name: str
+    artists: list[str]
+    album: str | None
+    image_url: str | None
+    spotify_url: str | None
+    in_library: bool
+
+
+class SearchResult(BaseModel):
+    total: int
+    offset: int
+    limit: int
+    items: list[SearchItem]
+    attribution: str = ATTRIBUTION
+
+
+class AddFromSpotify(BaseModel):
+    spotify_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9]+$")
+
+
+class ImportRequest(BaseModel):
+    sources: list[TrackOriginKind] = Field(min_length=1, max_length=len(LIBRARY_SOURCES))
+    saved_max: int = Field(default=200, ge=1, le=SAVED_MAX_LIMIT)
+
+
+class SourceResult(BaseModel):
+    source: TrackOriginKind
+    summary: ImportSummary
+
+
+class ImportError_(BaseModel):
+    code: str
+    detail: str
+
+
+class ImportResult(BaseModel):
+    results: list[SourceResult]
+    # Set when a source failed; the sources before it were imported and kept.
+    error: ImportError_ | None = None
+
+
+class DisconnectRequest(BaseModel):
+    confirm: Literal[True]
+
+
+@router.get("/status")
+def spotify_status(settings: SettingsDep) -> SpotifyStatus:
+    if not settings.spotify_enabled:
+        return SpotifyStatus(configured=False, connected=False, display_name=None)
+    token = token_store(settings, get_engine()).load()
+    return SpotifyStatus(
+        configured=True,
+        connected=token is not None,
+        display_name=token.display_name if token else None,
+    )
+
+
+@router.post("/login")
+def begin_login(session: SessionDep, settings: SettingsDep) -> LoginStart:
+    with open_spotify(settings, session) as spotify:
+        return LoginStart(authorize_url=spotify.auth.begin_login(session))
+
+
+@router.get("/callback")
+def callback(
+    settings: SettingsDep,
+    state: str | None = None,
+    code: str | None = None,
+    error: str | None = None,
+) -> RedirectResponse:
+    """Always redirects back to the app; the one-time code never reaches the frontend."""
+    if state is None or code is None:
+        reason = "cancelled" if error == "access_denied" else "failed"
+        return _back_to_app(settings, spotify="error", reason=reason)
+    try:
+        _complete_login(settings, code=code, state=state)
+    except SpotifyLoginError:
+        return _back_to_app(settings, spotify="error", reason="failed")
+    except SpotifyError:
+        return _back_to_app(settings, spotify="error", reason="unavailable")
+    _remember_account(settings)
+    return _back_to_app(settings, spotify="connected")
+
+
+@router.get("/search")
+def search(session: SessionDep, settings: SettingsDep, q: str, offset: int = 0) -> SearchResult:
+    with open_spotify(settings, session) as spotify:
+        page = spotify.client.search_tracks(q[:200], offset=max(0, offset))
+    known = SpotifyImporter(session).known_spotify_ids([t.id for t in page.items if t.id])
+    return SearchResult(
+        total=page.total,
+        offset=page.offset,
+        limit=SEARCH_LIMIT_MAX,
+        items=[_search_item(t.id, t, known) for t in page.items if t.id],
+    )
+
+
+@router.post("/tracks")
+def add_from_spotify(
+    data: AddFromSpotify, session: SessionDep, settings: SettingsDep
+) -> ImportSummary:
+    with open_spotify(settings, session) as spotify:
+        track = spotify.client.get_track(data.spotify_id)
+    return SpotifyImporter(session).import_tracks([track], TrackOriginKind.SEARCH)
+
+
+@router.post("/import", response_model=None)
+def import_library(data: ImportRequest, settings: SettingsDep) -> ImportResult | JSONResponse:
+    """Each source commits on its own, so a later failure keeps the earlier results."""
+    invalid = [s for s in data.sources if s not in LIBRARY_SOURCES]
+    if invalid:
+        return error_response(422, "invalid_source", f"取り込み元ではありません: {invalid}")
+    factory = build_session_factory(get_engine())
+    results: list[SourceResult] = []
+    for source in dict.fromkeys(data.sources):
+        try:
+            with session_scope(factory) as session, open_spotify(settings, session) as spotify:
+                tracks = fetch_library_source(spotify.client, source, saved_max=data.saved_max)
+                summary = SpotifyImporter(session).import_tracks(tracks, source)
+        except SpotifyError as exc:
+            code = (
+                "spotify_login_required" if isinstance(exc, SpotifyAuthError) else "spotify_error"
+            )
+            return ImportResult(results=results, error=ImportError_(code=code, detail=str(exc)))
+        results.append(SourceResult(source=source, summary=summary))
+    return ImportResult(results=results)
+
+
+@router.get("/disconnect")
+def disconnect_preview(session: SessionDep) -> DisconnectPreview:
+    return preview_disconnect(session)
+
+
+@router.post("/disconnect")
+def disconnect(
+    _confirm: DisconnectRequest, session: SessionDep, settings: SettingsDep
+) -> DisconnectSummary:
+    """Deletes the token and every Spotify-derived track (offer the CSV export first)."""
+    return disconnect_spotify(session, token_store(settings, get_engine()))
+
+
+# Helpers ------------------------------------------------------------------
+
+
+def _complete_login(settings: Settings, *, code: str, state: str) -> None:
+    factory = build_session_factory(get_engine())
+    with session_scope(factory) as session, open_spotify(settings, session) as spotify:
+        spotify.auth.complete_login(session, code=code, state=state)
+
+
+def _remember_account(settings: Settings) -> None:
+    """Best effort: the login already succeeded even if GET /me fails."""
+    factory = build_session_factory(get_engine())
+    try:
+        with session_scope(factory) as session, open_spotify(settings, session) as spotify:
+            user = spotify.client.me()
+            spotify.auth.remember_display_name(user.display_name or user.id)
+    except SpotifyError:
+        pass
+
+
+def _back_to_app(settings: Settings, **params: str) -> RedirectResponse:
+    path = settings.spotify_return_path
+    separator = "&" if "?" in path else "?"
+    return RedirectResponse(f"{path}{separator}{urlencode(params)}", status_code=303)
+
+
+def _search_item(spotify_id: str, track: SpotifyTrack, known: set[str]) -> SearchItem:
+    return SearchItem(
+        spotify_id=spotify_id,
+        name=track.name,
+        artists=[a.name for a in track.artists],
+        album=track.album.name if track.album else None,
+        image_url=track.album.best_image_url(64) if track.album else None,
+        spotify_url=track.spotify_url,
+        in_library=spotify_id in known,
+    )

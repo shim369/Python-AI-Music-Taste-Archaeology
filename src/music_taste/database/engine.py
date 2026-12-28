@@ -24,7 +24,12 @@ def build_engine(url: str) -> Engine:
     if parsed.get_backend_name() == "sqlite" and parsed.database not in (None, "", ":memory:"):
         Path(parsed.database).parent.mkdir(parents=True, exist_ok=True)
 
-    engine = create_engine(url)
+    if parsed.get_backend_name() == "sqlite":
+        engine = create_engine(url)
+    else:
+        # Serverless functions are frozen between requests and hosted Postgres closes idle
+        # connections, so check each pooled connection before use.
+        engine = create_engine(url, pool_pre_ping=True, pool_size=2, max_overflow=3)
     if engine.dialect.name == "sqlite":
         event.listen(engine, "connect", _configure_sqlite)
     return engine

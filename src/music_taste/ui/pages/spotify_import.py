@@ -23,7 +23,7 @@ from music_taste.services.spotify.importer import (
     SpotifyImporter,
     fetch_library_source,
 )
-from music_taste.ui.bootstrap import open_session
+from music_taste.ui.bootstrap import get_engine, open_session
 from music_taste.ui.components.labels import ORIGIN_LABELS, SPOTIFY_ATTRIBUTION
 from music_taste.ui.components.spotify import flash, show_flash
 
@@ -43,7 +43,7 @@ def render() -> None:
         _render_setup_help()
         return
 
-    token = token_store(settings).load()
+    token = token_store(settings, get_engine()).load()
     if token is None:
         _render_login(settings)
         _render_disconnect(settings, connected=False)
@@ -321,7 +321,7 @@ def _render_disconnect(settings: Settings, *, connected: bool) -> None:
         label = "連携を解除してデータを削除" if connected else "データを削除"
         if st.button(label, type="primary", disabled=not confirm):
             with open_session() as session:
-                summary = disconnect_spotify(session, token_store(settings))
+                summary = disconnect_spotify(session, token_store(settings, get_engine()))
             st.session_state.pop(_LOGIN_URL_KEY, None)
             st.session_state.pop(_SEARCH_KEY, None)
             st.session_state.pop(_IMPORT_RESULT_KEY, None)

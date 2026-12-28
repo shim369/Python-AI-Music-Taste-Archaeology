@@ -20,7 +20,7 @@ def render() -> None:
     st.title(TITLE)
     settings = get_settings()
     with open_session() as session:
-        report = AnalysisService(session, settings.thresholds).build_report()
+        report = AnalysisService(session, settings.thresholds, settings.zone).build_report()
         tracks = LibraryService(session).list_tracks()
 
     dq = report.data_quality

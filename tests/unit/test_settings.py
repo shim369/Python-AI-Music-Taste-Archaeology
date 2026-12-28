@@ -80,3 +80,76 @@ def test_thresholds_can_be_overridden(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_invalid_thresholds_are_rejected() -> None:
     with pytest.raises(ValidationError):
         AnalysisThresholds(confidence_level=1.5)
+
+
+@pytest.mark.parametrize("name", ["MUSIC_TASTE_DATABASE_URL", "DATABASE_URL", "POSTGRES_URL"])
+def test_hosting_database_variables_are_read(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.setenv(name, "postgres://u:p@db.example.com/music?sslmode=require")
+
+    settings = Settings()
+
+    assert settings.resolved_database_url == (
+        "postgresql+psycopg://u:p@db.example.com/music?sslmode=require"
+    )
+    assert settings.uses_sqlite is False
+
+
+def test_app_specific_database_variable_wins(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u@other/db")
+    monkeypatch.setenv("MUSIC_TASTE_DATABASE_URL", "postgresql://u@mine/db")
+
+    assert Settings().resolved_database_url == "postgresql+psycopg://u@mine/db"
+
+
+def test_explicit_driver_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u@h/db")
+
+    assert Settings().resolved_database_url == "postgresql+psycopg://u@h/db"
+
+
+def test_migrations_run_on_startup_only_for_sqlite_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert Settings().should_auto_migrate is True
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u@h/db")
+    assert Settings().should_auto_migrate is False
+
+    monkeypatch.setenv("MUSIC_TASTE_AUTO_MIGRATE", "true")
+    assert Settings().should_auto_migrate is True
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "https://music.example.vercel.app/api/spotify/callback",
+        "http://127.0.0.1:8501/",
+        "http://[::1]:3000/callback",
+    ],
+)
+def test_redirect_uri_accepts_spotify_allowed_forms(
+    monkeypatch: pytest.MonkeyPatch, uri: str
+) -> None:
+    monkeypatch.setenv("MUSIC_TASTE_SPOTIFY_REDIRECT_URI", uri)
+
+    assert Settings().spotify_redirect_uri == uri
+
+
+@pytest.mark.parametrize(
+    "uri", ["http://localhost:8501/", "http://music.example.com/callback", "ftp://x", "nonsense"]
+)
+def test_redirect_uri_rejects_forms_spotify_refuses(
+    monkeypatch: pytest.MonkeyPatch, uri: str
+) -> None:
+    monkeypatch.setenv("MUSIC_TASTE_SPOTIFY_REDIRECT_URI", uri)
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_login_needs_user_name_and_hash(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert Settings().login_enabled is False
+    monkeypatch.setenv("MUSIC_TASTE_LOGIN_USERNAME", "shim")
+    assert Settings().login_enabled is False
+    monkeypatch.setenv("MUSIC_TASTE_LOGIN_PASSWORD_HASH", "scrypt$1$1$1$a$b")
+    assert Settings().login_enabled is True

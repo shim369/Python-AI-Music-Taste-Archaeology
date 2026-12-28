@@ -16,8 +16,11 @@ from music_taste.database.migrate import upgrade_to_head
 
 @st.cache_resource
 def get_engine() -> Engine:
-    url = get_settings().resolved_database_url
-    upgrade_to_head(url)
+    settings = get_settings()
+    url = settings.resolved_database_url
+    if settings.should_auto_migrate:
+        # Local SQLite only by default; a hosted database is migrated at deploy time.
+        upgrade_to_head(url)
     return build_engine(url)
 
 

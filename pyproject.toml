@@ -6,15 +6,22 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.0",
+    "cryptography>=51.0.1",
+    "fastapi>=0.169.1",
     "httpx>=0.28.1",
     "numpy>=2.5.4",
     "pandas>=3.0.6",
     "plotly>=7.1.0",
+    "psycopg[binary]>=3.3.11",
     "pydantic>=2.14.1",
     "pydantic-settings>=2.15.0",
     "sqlalchemy>=2.1.4",
     "streamlit>=1.65.0",
+    "tzdata>=2025.2",
 ]
+
+[project.scripts]
+music-taste = "music_taste.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11,<0.12"]
@@ -58,7 +65,11 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "-ra"]
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # FastAPI's TestClient still runs on httpx; Starlette suggests a successor package.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
 
 [dependency-groups]
 dev = [

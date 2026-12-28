@@ -186,7 +186,7 @@ def render() -> None:
     st.title(TITLE)
     settings = get_settings()
     with open_session() as session:
-        report = AnalysisService(session, settings.thresholds).build_report()
+        report = AnalysisService(session, settings.thresholds, settings.zone).build_report()
 
     _render_data_quality(report)
     _render_method(report.thresholds)
