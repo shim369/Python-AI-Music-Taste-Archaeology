@@ -10,7 +10,7 @@ vi.mock("next/dynamic", () => ({ default: () => () => <div data-testid="turntabl
 
 const tracks: Track[] = [
   { no: "A1", side: "A", title: "好き率", value: "54%", detail: ["評価した56曲のうち30曲が「好き」"] },
-  { no: "A2", side: "A", title: "#夜に聴く", value: "+14pt", detail: ["好き率 68%（それ以外 54%）"] },
+  { no: "A2", side: "A", title: "評価待ち", value: "64曲", detail: ["まだ評価していない曲", "評価すると分析が増えます"] },
   { no: "B1", side: "B", title: "歌手A", value: "83%", detail: ["評価した6曲の好き率"], fromSpotify: true },
 ];
 
@@ -53,15 +53,21 @@ describe("TurntableHome", () => {
     await act(async () => root.unmount());
   });
 
-  it("with reduced motion, shows the first result and switches on click", async () => {
+  it("keeps the track list and selection without showing the boxed explanation", async () => {
     setReducedMotion(true);
     const root = await render();
 
-    expect(container.querySelector(".note-card")?.textContent).toContain("A1 好き率");
+    const buttons = container.querySelectorAll<HTMLButtonElement>("button.track");
+    expect(buttons[0].getAttribute("aria-current")).toBe("true");
+    expect(buttons[1].textContent).toContain("評価待ち");
+    await act(async () => buttons[1].click());
+    expect(buttons[1].getAttribute("aria-current")).toBe("true");
+    expect(container.querySelector(".note-card")).toBeNull();
+    expect(container.textContent).not.toContain("まだ評価していない曲");
+    expect(container.textContent).not.toContain("評価すると分析が増えます");
     await act(async () => (container.querySelectorAll("button.track")[2] as HTMLButtonElement).click());
-    const card = container.querySelector(".note-card");
-    expect(card?.textContent).toContain("B1 歌手A");
-    expect(card?.classList.contains("side-b")).toBe(true);
+    expect(buttons[2].getAttribute("aria-current")).toBe("true");
+    expect(buttons[2].textContent).toContain("歌手A");
     expect((container.querySelector("section") as HTMLElement).style.height).toBe("");
     await act(async () => root.unmount());
   });

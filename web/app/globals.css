@@ -258,34 +258,6 @@ button {
   min-height: 360px;
 }
 
-.note-card {
-  position: absolute;
-  left: 8%;
-  bottom: 12%;
-  min-width: 220px;
-  max-width: 300px;
-  padding: 10px 14px 12px;
-  background: var(--paper);
-  border: 1px solid var(--ink);
-  font-size: 12px;
-  color: #4d4740;
-}
-
-.note-card p {
-  margin: 4px 0 0;
-}
-
-.note-card .note-title {
-  margin: 0 0 6px;
-  color: var(--red);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.note-card.side-b .note-title {
-  color: var(--blue);
-}
-
 .position {
   position: absolute;
   right: 18%;
@@ -376,11 +348,6 @@ button {
 
   .deck {
     min-height: 0;
-  }
-
-  .note-card {
-    left: 4%;
-    bottom: 4%;
   }
 
   .position {
