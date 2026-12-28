@@ -14,14 +14,14 @@ dist/
 htmlcov/
 
 # Secrets
+.vercel/
 .env
 .env.*
 !.env.example
-.streamlit/secrets.toml
 
 # Local data (database, backups, OAuth tokens)
-data/*
-!data/.gitkeep
+backend/data/*
+!backend/data/.gitkeep
 
 # OS / editors
 .DS_Store

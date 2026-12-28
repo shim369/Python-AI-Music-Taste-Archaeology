@@ -1,7 +1,7 @@
 # Local Postgres for trying the hosted setup or running the tests against Postgres.
 #   docker compose up -d
-#   MUSIC_TASTE_TEST_POSTGRES_URL=postgresql://postgres:postgres@127.0.0.1:5432/music_test uv run pytest
-# Without it the app keeps using the SQLite file in data/.
+#   cd backend && MUSIC_TASTE_TEST_POSTGRES_URL=postgresql://postgres:postgres@127.0.0.1:5432/music_test uv run pytest
+# Without it the app keeps using the SQLite file in backend/data/.
 services:
   postgres:
     image: postgres:17
