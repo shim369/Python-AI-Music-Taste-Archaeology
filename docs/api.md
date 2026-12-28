@@ -53,7 +53,10 @@ MUSIC_TASTE_COOKIE_SECURE=false uv run uvicorn music_taste.api.main:app --reload
 | GET | `/api/spotify/search` | 検索 `q`, `offset`（1回10件まで）。登録済みの曲には `in_library: true` |
 | POST | `/api/spotify/tracks` | 検索結果の1曲を登録 `{"spotify_id"}` |
 | POST | `/api/spotify/import` | ライブラリから取り込み `{"sources": ["saved", "top_short", ...], "saved_max": 200}`。取り込み元ごとに保存するので、途中で失敗しても前の分は残る |
+| GET | `/api/spotify/playlists` | 接続中のアカウントのプレイリスト一覧。`offset` で50件ずつ取得 |
+| POST | `/api/spotify/playlists` | `{"name": "名前", "scores": [4, 5], "public": false}`。現在の星評価に一致する Spotify 曲で作成。Spotify ID がない曲は除外 |
 | GET / POST | `/api/spotify/disconnect` | 連携解除で消えるものの件数 / 解除の実行（`{"confirm": true}` が必要） |
 
 Spotify が未接続のときは 403 `spotify_login_required`、回数制限のときは 429 と `Retry-After` を返します。
+プレイリスト機能には追加スコープが必要です。既存の接続はデータを削除せず Spotify 画面から再連携できます。作成後に曲の追加が失敗した場合、Spotify 側には空または一部だけ入ったプレイリストが残ります。
 曲名などを表示する画面には、レスポンスの `attribution`（「楽曲情報: Spotify」）と Spotify へのリンクを出します。

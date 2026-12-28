@@ -208,6 +208,18 @@ def test_other_4xx_surfaces_spotify_message(
     assert exc.value.status == 403
 
 
+def test_playlist_add_chunks_requests_at_100(
+    client: SpotifyClient, router: respx.MockRouter
+) -> None:
+    import json
+
+    route = router.post("/playlists/p1/items").respond(201, json={"snapshot_id": "s"})
+    client.add_playlist_tracks("p1", [f"t{i}" for i in range(101)])
+    bodies = [json.loads(call.request.content) for call in route.calls]
+    assert [len(body["uris"]) for body in bodies] == [100, 1]
+    assert bodies[1]["uris"] == ["spotify:track:t100"]
+
+
 def test_unexpected_body_is_a_response_error(
     client: SpotifyClient, router: respx.MockRouter
 ) -> None:

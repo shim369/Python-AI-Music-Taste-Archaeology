@@ -110,7 +110,29 @@ export interface SpotifyStatus {
   configured: boolean;
   connected: boolean;
   display_name: string | null;
+  playlist_ready: boolean;
   attribution: string;
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  image_url: string | null;
+  spotify_url: string;
+  public: boolean | null;
+}
+
+export interface PlaylistPage {
+  items: Playlist[];
+  offset: number;
+  total: number;
+  has_next: boolean;
+}
+
+export interface PlaylistCreated {
+  playlist: Playlist;
+  added: number;
+  skipped: number;
 }
 
 export interface SearchItem {
@@ -251,6 +273,9 @@ export const api = {
 
   spotifyStatus: () => request<SpotifyStatus>("/api/spotify/status"),
   spotifyLogin: () => request<{ authorize_url: string }>("/api/spotify/login", { method: "POST" }),
+  spotifyPlaylists: (offset: number) => request<PlaylistPage>(`/api/spotify/playlists${query({ offset })}`),
+  createSpotifyPlaylist: (name: string, scores: number[], isPublic: boolean) =>
+    request<PlaylistCreated>("/api/spotify/playlists", json("POST", { name, scores, public: isPublic })),
   spotifySearch: (q: string, offset: number) => request<SearchResult>(`/api/spotify/search${query({ q, offset })}`),
   spotifyAdd: (spotifyId: string) => request<ImportSummary>("/api/spotify/tracks", json("POST", { spotify_id: spotifyId })),
   spotifyImport: (sources: Origin[], savedMax: number) =>

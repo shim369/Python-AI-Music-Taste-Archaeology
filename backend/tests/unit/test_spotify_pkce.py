@@ -27,7 +27,7 @@ def test_verifier_uses_allowed_characters_and_length() -> None:
     assert new_state() != new_state()
 
 
-def test_authorize_url_carries_pkce_parameters_and_read_only_scopes() -> None:
+def test_authorize_url_carries_pkce_parameters_and_required_scopes() -> None:
     url = authorize_url(
         client_id="cid", redirect_uri="http://127.0.0.1:8501/", state="st", verifier="v" * 43
     )
@@ -47,5 +47,13 @@ def test_authorize_url_carries_pkce_parameters_and_read_only_scopes() -> None:
         "state": "st",
         "scope": " ".join(SCOPES),
     }
-    assert all(s.endswith("-read") or s == "user-read-recently-played" for s in SCOPES)
+    assert set(SCOPES) == {
+        "user-library-read",
+        "user-top-read",
+        "user-read-recently-played",
+        "playlist-read-private",
+        "playlist-read-collaborative",
+        "playlist-modify-private",
+        "playlist-modify-public",
+    }
     assert "client_secret" not in url

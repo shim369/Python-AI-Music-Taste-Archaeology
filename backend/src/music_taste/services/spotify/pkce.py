@@ -9,8 +9,13 @@ from urllib.parse import urlencode
 
 AUTHORIZE_URL = "https://accounts.spotify.com/authorize"
 
-# Read-only scopes for importing the user's own library (design §1.3).
-SCOPES = ("user-library-read", "user-top-read", "user-read-recently-played")
+PLAYLIST_SCOPES = (
+    "playlist-read-private",
+    "playlist-read-collaborative",
+    "playlist-modify-private",
+    "playlist-modify-public",
+)
+SCOPES = ("user-library-read", "user-top-read", "user-read-recently-played", *PLAYLIST_SCOPES)
 
 
 def new_code_verifier() -> str:

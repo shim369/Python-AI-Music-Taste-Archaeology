@@ -45,13 +45,20 @@ export default function SpotifyPage() {
           <button type="button" className="primary" onClick={connect} disabled={login.busy}>
             Spotify でログイン
           </button>
-          <p className="meta small">要求する権限は読み取り専用の3つです（保存済みの曲・よく聴く曲・最近再生した曲）。</p>
+          <p className="meta small">保存済み・よく聴く曲・再生履歴の読み取りと、プレイリストの読み取り・作成権限を要求します。</p>
           {login.error && <p className="form-error">{login.error}</p>}
         </section>
       )}
       {s?.connected && (
         <>
           <p className="meta">Spotify に接続中: {s.display_name ?? "アカウント名は未取得"}</p>
+          {!s.playlist_ready && (
+            <section className="panel">
+              <p>プレイリスト機能には追加の権限が必要です。データを削除せずに再連携できます。</p>
+              <button type="button" className="primary" onClick={connect} disabled={login.busy}>Spotify を再連携</button>
+              {login.error && <p className="form-error" role="alert">{login.error}</p>}
+            </section>
+          )}
           <Search />
           <LibraryImport />
         </>

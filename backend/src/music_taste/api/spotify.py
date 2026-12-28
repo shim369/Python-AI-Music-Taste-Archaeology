@@ -13,14 +13,15 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
 
 from music_taste.api.deps import SessionDep, SettingsDep, get_engine, require_login
 from music_taste.api.errors import error_response
 from music_taste.config import Settings
 from music_taste.database import build_session_factory, session_scope
-from music_taste.database.models import TrackOriginKind
-from music_taste.schemas.spotify import SpotifyTrack
+from music_taste.database.models import Track, TrackOriginKind, TrackRating
+from music_taste.schemas.spotify import SpotifyPlaylist, SpotifyTrack
 from music_taste.services.spotify.client import SEARCH_LIMIT_MAX
 from music_taste.services.spotify.disconnect import (
     DisconnectPreview,
@@ -28,7 +29,13 @@ from music_taste.services.spotify.disconnect import (
     disconnect_spotify,
     preview_disconnect,
 )
-from music_taste.services.spotify.errors import SpotifyAuthError, SpotifyError, SpotifyLoginError
+from music_taste.services.spotify.errors import (
+    SpotifyAuthError,
+    SpotifyError,
+    SpotifyLoginError,
+    SpotifyResponseError,
+    SpotifyUnavailableError,
+)
 from music_taste.services.spotify.factory import open_spotify, token_store
 from music_taste.services.spotify.importer import (
     LIBRARY_SOURCES,
@@ -36,6 +43,7 @@ from music_taste.services.spotify.importer import (
     SpotifyImporter,
     fetch_library_source,
 )
+from music_taste.services.spotify.pkce import PLAYLIST_SCOPES
 
 router = APIRouter(prefix="/api/spotify", tags=["spotify"], dependencies=[Depends(require_login)])
 
@@ -48,6 +56,7 @@ class SpotifyStatus(BaseModel):
     configured: bool
     connected: bool
     display_name: str | None
+    playlist_ready: bool = False
     attribution: str = ATTRIBUTION
 
 
@@ -102,6 +111,58 @@ class DisconnectRequest(BaseModel):
     confirm: Literal[True]
 
 
+class PlaylistCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    scores: list[int] = Field(min_length=1, max_length=5)
+    public: bool
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("プレイリスト名を入力してください。")
+        return value
+
+    @field_validator("scores")
+    @classmethod
+    def validate_scores(cls, value: list[int]) -> list[int]:
+        if any(score < 1 or score > 5 for score in value):
+            raise ValueError("星は1から5の間で選んでください。")
+        return value
+
+
+class PlaylistItem(BaseModel):
+    id: str
+    name: str
+    image_url: str | None
+    spotify_url: str
+    public: bool | None
+
+
+class PlaylistsResult(BaseModel):
+    items: list[PlaylistItem]
+    offset: int
+    total: int
+    has_next: bool
+
+
+class PlaylistCreated(BaseModel):
+    playlist: PlaylistItem
+    added: int
+    skipped: int
+
+
+def _playlist_item(playlist: SpotifyPlaylist) -> PlaylistItem:
+    return PlaylistItem(
+        id=playlist.id,
+        name=playlist.name,
+        image_url=playlist.images[0].url if playlist.images else None,
+        spotify_url=f"https://open.spotify.com/playlist/{playlist.id}",
+        public=playlist.public,
+    )
+
+
 @router.get("/status")
 def spotify_status(settings: SettingsDep) -> SpotifyStatus:
     if not settings.spotify_enabled:
@@ -111,6 +172,54 @@ def spotify_status(settings: SettingsDep) -> SpotifyStatus:
         configured=True,
         connected=token is not None,
         display_name=token.display_name if token else None,
+        playlist_ready=token is not None and set(PLAYLIST_SCOPES).issubset(token.scope.split()),
+    )
+
+
+@router.get("/playlists")
+def list_playlists(session: SessionDep, settings: SettingsDep, offset: int = 0) -> PlaylistsResult:
+    with open_spotify(settings, session) as spotify:
+        page = spotify.client.playlists(offset=max(0, offset))
+    return PlaylistsResult(
+        items=[_playlist_item(p) for p in page.items if p is not None],
+        offset=page.offset,
+        total=page.total,
+        has_next=page.next is not None,
+    )
+
+
+@router.post("/playlists", response_model=None)
+def create_playlist(
+    data: PlaylistCreate, session: SessionDep, settings: SettingsDep
+) -> PlaylistCreated | JSONResponse:
+    tracks = session.scalars(
+        select(Track).join(TrackRating).where(TrackRating.score.in_(data.scores)).order_by(Track.id)
+    ).all()
+    ids = [track.spotify_id for track in tracks if track.spotify_id]
+    if not ids:
+        return error_response(
+            400, "no_playlist_tracks", "選択した星の曲に Spotify の曲がありません。"
+        )
+    with open_spotify(settings, session) as spotify:
+        try:
+            playlist = spotify.client.create_playlist(data.name, public=data.public)
+        except (SpotifyUnavailableError, SpotifyResponseError) as exc:
+            raise SpotifyUnavailableError(
+                "作成結果を確認できませんでした。再試行する前に Spotify の一覧を確認してください。"
+            ) from exc
+        try:
+            spotify.client.add_playlist_tracks(playlist.id, ids)
+        except SpotifyError as exc:
+            return error_response(
+                502,
+                "playlist_partially_created",
+                f"プレイリストは作成されましたが、曲の追加を完了できませんでした。"
+                "Spotify で内容を確認してください: "
+                f"https://open.spotify.com/playlist/{playlist.id} "
+                f"（{exc}）",
+            )
+    return PlaylistCreated(
+        playlist=_playlist_item(playlist), added=len(ids), skipped=len(tracks) - len(ids)
     )
 
 

@@ -1,8 +1,9 @@
-"""Thin httpx client for the six Spotify Web API endpoints this app uses (design §5.1).
+"""Thin httpx client for the Spotify Web API endpoints this app uses.
 
 - 401: refresh the token and retry once
 - 429: raise immediately with `Retry-After` / `QUOTA_EXCEEDED` (the UI asks the user to wait)
-- 5xx, timeouts, network errors: retry once after a short pause
+- GET 5xx, timeouts, network errors: retry once after a short pause
+- POST network failures and 5xx are not retried because the write may have succeeded
 - Only non-user-specific responses (search, single track) are cached
 """
 
@@ -22,9 +23,11 @@ from sqlalchemy.orm import Session
 from music_taste.database.base import utc_now
 from music_taste.database.models import SpotifyCache
 from music_taste.schemas.spotify import (
+    PlaylistPage,
     RecentlyPlayedResponse,
     SavedTrackPage,
     SearchResponse,
+    SpotifyPlaylist,
     SpotifyTrack,
     SpotifyUser,
     TrackPage,
@@ -145,6 +148,24 @@ class SpotifyClient:
         page = _parse(RecentlyPlayedResponse, self._get("/me/player/recently-played", params))
         return [item.track for item in page.items if item.track is not None]
 
+    def playlists(self, *, offset: int = 0) -> PlaylistPage:
+        return _parse(PlaylistPage, self._get("/me/playlists", {"limit": 50, "offset": offset}))
+
+    def create_playlist(self, name: str, *, public: bool) -> SpotifyPlaylist:
+        return _parse(
+            SpotifyPlaylist,
+            self._request(
+                "/me/playlists", None, method="POST", body={"name": name, "public": public}
+            ),
+        )
+
+    def add_playlist_tracks(self, playlist_id: str, track_ids: list[str]) -> None:
+        for offset in range(0, len(track_ids), 100):
+            uris = [f"spotify:track:{track_id}" for track_id in track_ids[offset : offset + 100]]
+            self._request(
+                f"/playlists/{playlist_id}/items", None, method="POST", body={"uris": uris}
+            )
+
     # Transport ------------------------------------------------------------
 
     def _get(
@@ -165,18 +186,27 @@ class SpotifyClient:
             self._cache.put(key, data, cache_ttl)
         return data
 
-    def _request(self, path: str, params: Mapping[str, str | int] | None) -> dict[str, Any]:
+    def _request(
+        self,
+        path: str,
+        params: Mapping[str, str | int] | None,
+        *,
+        method: str = "GET",
+        body: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         refreshed = retried = False
         while True:
             token = self._auth.access_token()
             try:
-                response = self._http.get(
+                response = self._http.request(
+                    method,
                     API_BASE + path,
                     params=dict(params or {}),
                     headers={"Authorization": f"Bearer {token}"},
+                    json=body,
                 )
             except httpx.TransportError:
-                if not retried:
+                if method == "GET" and not retried:
                     retried = True
                     self._sleep(RETRY_DELAY_SECONDS)
                     continue
@@ -196,7 +226,7 @@ class SpotifyClient:
             if status == 429:
                 raise rate_limit_error(response)
             if status >= 500:
-                if not retried:
+                if method == "GET" and not retried:
                     retried = True
                     self._sleep(RETRY_DELAY_SECONDS)
                     continue
@@ -204,12 +234,12 @@ class SpotifyClient:
             if status >= 400:
                 raise SpotifyRequestError(status, _api_error_message(response))
             try:
-                body: Any = response.json()
+                parsed: Any = response.json()
             except ValueError:
                 raise SpotifyResponseError() from None
-            if not isinstance(body, dict):
+            if not isinstance(parsed, dict):
                 raise SpotifyResponseError()
-            return body
+            return parsed
 
 
 def _parse[M: BaseModel](model: type[M], data: dict[str, Any]) -> M:

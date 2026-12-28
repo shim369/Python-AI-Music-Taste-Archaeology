@@ -105,6 +105,21 @@ class SpotifyUser(_Lenient):
     display_name: str | None = None
 
 
+class SpotifyPlaylist(_Lenient):
+    id: str = Field(pattern=r"^[A-Za-z0-9]+$")
+    name: str
+    images: list[SpotifyImage] = Field(default_factory=list)
+    external_urls: dict[str, str] = Field(default_factory=dict)
+    public: bool | None = None
+
+
+class PlaylistPage(_Lenient):
+    items: list[SpotifyPlaylist | None] = Field(default_factory=list)
+    total: int = 0
+    offset: int = 0
+    next: str | None = None
+
+
 class TokenResponse(_Lenient):
     access_token: str
     token_type: str = "Bearer"  # noqa: S105 (a scheme name, not a secret)
