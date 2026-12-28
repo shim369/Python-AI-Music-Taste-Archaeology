@@ -101,18 +101,7 @@ export default function TurntableHome({ tracks, liked }: { tracks: Track[]; like
 
         <div className="deck">
           {webgl ? <Turntable motion={motion} playing={playing && !reduced} /> : <p className="no-webgl">このブラウザでは3D表示が使えないため、曲目だけを表示しています。</p>}
-          {current ? (
-            <div className={current.side === "B" ? "note-card side-b" : "note-card"} aria-live="polite">
-              <p className="note-title">
-                ▶ {current.no} {current.title}
-              </p>
-              {current.detail.map((line) => (
-                <p key={line}>{line}</p>
-              ))}
-            </div>
-          ) : (
-            !reduced && <p className="scroll-hint">スクロールして針を落とす ↓</p>
-          )}
+          {!current && !reduced && <p className="scroll-hint">スクロールして針を落とす ↓</p>}
           {!reduced && current && (
             <p className="position" aria-hidden="true">
               再生位置 {Math.round(Math.max(0, (active + 0.5) / count) * 100)}%
