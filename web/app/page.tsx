@@ -5,10 +5,10 @@ import { useEffect, useState } from "react";
 
 import Header from "@/components/Header";
 import TurntableHome from "@/components/TurntableHome";
-import { api, ApiError, UnauthorizedError } from "@/lib/api";
+import { api, ApiError, type TrackSummary, UnauthorizedError } from "@/lib/api";
 import { buildTracks, type Track } from "@/lib/tracklist";
 
-type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; tracks: Track[] };
+type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; tracks: Track[]; liked: TrackSummary[] };
 
 export default function HomePage() {
   const router = useRouter();
@@ -16,9 +16,8 @@ export default function HomePage() {
 
   useEffect(() => {
     let alive = true;
-    api
-      .analysis()
-      .then((report) => alive && setState({ kind: "ready", tracks: buildTracks(report) }))
+    Promise.all([api.analysis(), api.tracks({ verdict: ["like"] })])
+      .then(([report, liked]) => alive && setState({ kind: "ready", tracks: buildTracks(report), liked }))
       .catch((error: unknown) => {
         if (error instanceof UnauthorizedError) router.replace("/login");
         else if (alive) setState({ kind: "error", message: error instanceof ApiError ? error.message : "読み込めませんでした。" });
@@ -44,7 +43,7 @@ export default function HomePage() {
             <p>曲を登録して評価すると、ここに好き率や傾向が並びます。</p>
           </div>
         )}
-        {state.kind === "ready" && state.tracks.length > 0 && <TurntableHome tracks={state.tracks} />}
+        {state.kind === "ready" && state.tracks.length > 0 && <TurntableHome tracks={state.tracks} liked={state.liked} />}
       </main>
       {state.kind === "ready" && state.tracks.some((t) => t.fromSpotify) && (
         <footer className="attribution">楽曲情報: Spotify</footer>

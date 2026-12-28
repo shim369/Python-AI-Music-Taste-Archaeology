@@ -71,14 +71,19 @@ function Grooves() {
   );
 }
 
-function Record({ motion }: { motion: RefObject<TurntableMotion> }) {
+// 33⅓ rpm, in radians per second.
+const PLAYING_SPEED = (100 / 3 / 60) * Math.PI * 2;
+
+function Record({ motion, playing }: { motion: RefObject<TurntableMotion>; playing: boolean }) {
   const spin = useRef<THREE.Group>(null);
+  const played = useRef(0);
   const label = useRef<THREE.MeshBasicMaterial>(null);
   const red = useMemo(() => new THREE.Color(RED), []);
   const blue = useMemo(() => new THREE.Color(BLUE), []);
-  useFrame(() => {
+  useFrame((_, delta) => {
     const m = motion.current;
-    if (spin.current) spin.current.rotation.y = -m.play * Math.PI * 2 * 6;
+    if (playing) played.current += delta * PLAYING_SPEED;
+    if (spin.current) spin.current.rotation.y = -m.play * Math.PI * 2 * 6 - played.current;
     label.current?.color.copy(m.side === "B" ? blue : red);
   });
   return (
@@ -136,11 +141,14 @@ function Progress({ motion }: { motion: RefObject<TurntableMotion> }) {
   );
 }
 
-function Tonearm({ motion }: { motion: RefObject<TurntableMotion> }) {
+function Tonearm({ motion, playing }: { motion: RefObject<TurntableMotion>; playing: boolean }) {
   const arm = useRef<THREE.Group>(null);
-  useFrame(() => {
+  const dropForSound = useRef(0);
+  useFrame((_, delta) => {
     const m = motion.current;
-    const d = smooth(m.dropped);
+    // Playing music drops the needle even before the page is scrolled.
+    dropForSound.current = THREE.MathUtils.damp(dropForSound.current, playing ? 1 : 0, 6, delta);
+    const d = Math.max(smooth(m.dropped), dropForSound.current > 0.999 ? 1 : dropForSound.current);
     const radius = d < 1 ? lerp(REST_RADIUS, GROOVE_OUTER, d) : lerp(GROOVE_OUTER, GROOVE_INNER, m.play);
     if (!arm.current) return;
     arm.current.rotation.y = armYaw(radius);
@@ -202,7 +210,7 @@ function Plinth() {
   );
 }
 
-export default function Turntable({ motion }: { motion: RefObject<TurntableMotion> }) {
+export default function Turntable({ motion, playing }: { motion: RefObject<TurntableMotion>; playing: boolean }) {
   return (
     <Canvas
       camera={{ position: CAM_TOP.pos.toArray(), fov: CAM_TOP.fov, near: 0.1, far: 100 }}
@@ -215,9 +223,9 @@ export default function Turntable({ motion }: { motion: RefObject<TurntableMotio
       <directionalLight position={[-4, 9, 5]} intensity={1.6} />
       <Rig motion={motion} />
       <Plinth />
-      <Record motion={motion} />
+      <Record motion={motion} playing={playing} />
       <Progress motion={motion} />
-      <Tonearm motion={motion} />
+      <Tonearm motion={motion} playing={playing} />
     </Canvas>
   );
 }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import Page from "@/components/Page";
+import SpotifyPlayer from "@/components/SpotifyPlayer";
 import TrackEditor, { TrackHeader } from "@/components/TrackEditor";
 import { api } from "@/lib/api";
 import { useAction, useLoad } from "@/lib/useLoad";
@@ -39,6 +40,7 @@ export default function QueuePage() {
       {next && tags.data && (
         <section className="panel">
           <TrackHeader track={next} />
+          <SpotifyPlayer key={`player-${next.id}`} url={next.spotify_url} title={next.title} />
           <TrackEditor
             key={next.id}
             track={next}
