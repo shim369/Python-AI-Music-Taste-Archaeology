@@ -37,7 +37,7 @@ MUSIC_TASTE_COOKIE_SECURE=false uv run uvicorn music_taste.api.main:app --reload
 
 | メソッド | パス | 内容 |
 |---|---|---|
-| GET | `/api/analysis` | 分析レポート全体（Streamlit の Taste Analysis と同じ内容＋`monthly`） |
+| GET | `/api/analysis` | 分析レポート全体（内訳・タグ・アーティスト・好みの変化＋`monthly`） |
 | GET | `/api/months` | 月ごとの好き率。最初の月から最後の月まで、評価のない月も含む |
 | GET | `/api/months/{YYYY-MM}` | その月の集計と曲目。`verdict_then` はその月に付けた評価 |
 

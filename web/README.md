@@ -1,6 +1,6 @@
 # Web（Next.js）
 
-Streamlit に代わる画面です。データは FastAPI（`src/music_taste/api`）から取ります。
+アプリの画面です。データは FastAPI（`../backend/src/music_taste/api`）から取ります。
 
 | パス | 画面 |
 |---|---|
@@ -16,7 +16,8 @@ Streamlit に代わる画面です。データは FastAPI（`src/music_taste/api
 ## ローカルで動かす
 
 ```sh
-# 1. API（リポジトリのルートで）
+# 1. API（backend/ で）
+uv sync
 MUSIC_TASTE_LOGIN_USERNAME=shim \
 MUSIC_TASTE_LOGIN_PASSWORD_HASH="$(uv run music-taste hash-password)" \
 MUSIC_TASTE_COOKIE_SECURE=false \
@@ -27,7 +28,7 @@ npm install
 npm run dev   # http://localhost:3000
 ```
 
-`next dev` は `/api` を `http://127.0.0.1:8000` に転送するので、ブラウザからは同じ場所に見え、ログインの Cookie もそのまま使えます。転送先は `API_ORIGIN` で変えられます。Vercel では同じドメインに置くので転送はしません（ステップ5）。
+`next dev` は `/api` を `http://127.0.0.1:8000` に転送するので、ブラウザからは同じ場所に見え、ログインの Cookie もそのまま使えます。転送先は `API_ORIGIN` で変えられます。Vercel では同じドメインに置き、`/api` はリポジトリのルートの `vercel.json` で FastAPI に送るので、この転送は使いません。
 
 ## しくみ
 

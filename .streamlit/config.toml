@@ -1,8 +1,0 @@
-[server]
-# Spotify rejects "localhost" redirect URIs; serve on the loopback IP literal instead.
-address = "127.0.0.1"
-port = 8501
-
-[browser]
-serverAddress = "127.0.0.1"
-gatherUsageStats = false
