@@ -5,8 +5,10 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import dynamic from "next/dynamic";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import type { TrackSummary } from "@/lib/api";
 import { playhead, progressForTrack, type Track } from "@/lib/tracklist";
 import { usePrefersReducedMotion, useWebGL } from "@/lib/useLoad";
+import LikedPlayer from "./LikedPlayer";
 import type { TurntableMotion } from "./Turntable";
 
 const Turntable = dynamic(() => import("./Turntable"), { ssr: false });
@@ -14,7 +16,8 @@ const Turntable = dynamic(() => import("./Turntable"), { ssr: false });
 // Scroll length per track, in viewport heights.
 const VH_PER_TRACK = 0.9;
 
-export default function TurntableHome({ tracks }: { tracks: Track[] }) {
+export default function TurntableHome({ tracks, liked }: { tracks: Track[]; liked: TrackSummary[] }) {
+  const [playing, setPlaying] = useState(false);
   const section = useRef<HTMLElement>(null);
   const motion = useRef<TurntableMotion>({ dropped: 0, play: 0, side: "A" });
   const [active, setActive] = useState(-1);
@@ -73,6 +76,7 @@ export default function TurntableHome({ tracks }: { tracks: Track[] }) {
             <br />
             好みが鳴りはじめる。
           </h1>
+          <LikedPlayer tracks={liked} onPlayingChange={setPlaying} />
           <p className="lead">{reduced ? "曲目を選ぶと、針がその溝へ移ります。" : "スクロールで盤が回り、針が内側へ進むたびに次の曲目へ。"}</p>
           {sides.map((side) => (
             <div key={side} className="side">
@@ -96,7 +100,7 @@ export default function TurntableHome({ tracks }: { tracks: Track[] }) {
         </div>
 
         <div className="deck">
-          {webgl ? <Turntable motion={motion} /> : <p className="no-webgl">このブラウザでは3D表示が使えないため、曲目だけを表示しています。</p>}
+          {webgl ? <Turntable motion={motion} playing={playing && !reduced} /> : <p className="no-webgl">このブラウザでは3D表示が使えないため、曲目だけを表示しています。</p>}
           {current ? (
             <div className={current.side === "B" ? "note-card side-b" : "note-card"} aria-live="polite">
               <p className="note-title">

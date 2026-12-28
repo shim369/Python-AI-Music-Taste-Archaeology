@@ -37,7 +37,7 @@ afterEach(() => container.remove());
 
 async function render() {
   const root = createRoot(container);
-  await act(async () => root.render(<TurntableHome tracks={tracks} />));
+  await act(async () => root.render(<TurntableHome tracks={tracks} liked={[]} />));
   return root;
 }
 

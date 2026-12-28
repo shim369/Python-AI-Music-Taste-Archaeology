@@ -121,6 +121,22 @@ button {
   font-weight: 700;
 }
 
+.liked-player {
+  margin: 18px 0 0;
+}
+
+.liked-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.liked-embed iframe {
+  display: block;
+  border-radius: 12px;
+}
+
 .lead {
   margin: 18px 0 36px;
   color: var(--sub);
@@ -287,8 +303,22 @@ button {
     font-size: 26px;
   }
 
-  .lead {
-    margin: 10px 0 8px;
+  /* The turntable needs the height; the hint under it already says to scroll. */
+  .liner .kicker,
+  .liner .lead {
+    display: none;
+  }
+
+  .liked-player {
+    margin-top: 8px;
+  }
+
+  .liked-controls {
+    margin-bottom: 6px;
+  }
+
+  .liked-controls button {
+    padding: 6px 12px;
     font-size: 13px;
   }
 
@@ -531,6 +561,14 @@ button:disabled {
   margin: 0;
   font-family: var(--serif);
   font-size: 22px;
+}
+
+.spotify-player {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 12px;
 }
 
 .editor {
