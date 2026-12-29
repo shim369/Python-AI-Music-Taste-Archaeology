@@ -1,227 +1,277 @@
 "use client";
 
-// The jukebox: a rack of month records next to the record player of the home screen.
-// Choosing one lifts it out, carries it along the beam and lays it on the player; then the
-// needle comes down and the record turns.
+// The window of the jukebox: this year's records in front of a lit, fluted back wall. The
+// cabinet, the title cards and the keys around it are ordinary HTML (app/months/page.tsx).
 
 import { Canvas, type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
-import { deckAt } from "@/lib/deck";
-import { DISC_CENTER, DISC_RADIUS } from "@/lib/geometry";
-import { approach, CARRY_AT, HIGH, LIFT_AT, NEEDLE_AT, PLATTER, RACK_SPACING, rackPlaces, rackPose, rackX, targetFor } from "@/lib/jukebox";
+import { DISC_RADIUS } from "@/lib/geometry";
+import { poseAt, RADIUS, type Rack, rackFor, travel, travelTime, WINDOW_HEIGHT } from "@/lib/jukebox";
 import { faceTexture, LABEL_RADIUS, sheenTexture } from "@/lib/recordTexture";
-import { Levels, PLAYING_SPEED, Plinth, Studio, Tonearm, type TurntableMotion } from "./Turntable";
+import { PLAYING_SPEED, Studio } from "./Turntable";
 
-const INK = "#1d1b19";
-const SCALE = 0.5; // the home screen's player, at half its size
-const RADIUS = DISC_RADIUS * SCALE;
-const FLOOR = 0.435; // lifts the player's feet to the floor
+const RED = "#d23a2c";
+const PAPER = "#f2ede3";
+const DEPTH = 2.2;
+const CAMERA = 18;
+const HALF = WINDOW_HEIGHT / 2;
+const RECORD_Y = -HALF + 0.1 + RADIUS;
 const FACE_SIZE = 1024; // up to twelve labels at once, so half the resolution of the home screen
 
 export interface JukeboxRecord {
   key: string;
-  label: string; // label colour
+  month: number;
+  year: string;
   songs: number;
-  caption: string; // printed on the label
 }
 
-export interface JukeboxState {
-  chosen: number; // slot in the rack, -1 for none
-  at: number; // seconds since it was chosen, counted while the scene is drawn
-  instant: boolean; // reduced motion: jump to the end
+// Where the flipping through the records has come to; read once per frame.
+interface Flip {
+  from: number;
+  to: number;
+  at: number; // seconds since the choice
+  now: number; // the place in the middle, between two records while they move
+  settled: boolean;
 }
 
-interface SceneState {
-  state: RefObject<JukeboxState>;
-}
-
-// Counts the seconds. They start with the first frame, so nothing is missed while the page loads.
-function Clock({ state, motion, onPlaying }: SceneState & { motion: RefObject<TurntableMotion>; onPlaying: (playing: boolean) => void }) {
-  const landing = useRef(0);
-  const was = useRef(false);
-  useFrame((_, dt) => {
-    const s = state.current;
-    if (s.chosen < 0) return;
-    s.at = s.instant ? Infinity : s.at + Math.min(dt, 0.1);
-    const playing = s.at >= NEEDLE_AT;
-    // The arm takes its time to come over, and leaves quickly.
-    landing.current = s.instant ? 1 : THREE.MathUtils.clamp(landing.current + (playing ? dt / 1.5 : -dt / LIFT_AT), 0, 1);
-    motion.current.deck = deckAt(landing.current, 0.04);
-    const down = playing && landing.current === 1;
-    if (down !== was.current) onPlaying((was.current = down));
+function Mover({ flip, chosen, still }: { flip: RefObject<Flip>; chosen: number; still: boolean }) {
+  useFrame((_, delta) => {
+    const f = flip.current;
+    if (f.to !== chosen) Object.assign(f, { from: f.now, to: chosen, at: 0 });
+    // Long frames (while the page loads) must not swallow the movement.
+    f.at = still ? Infinity : f.at + Math.min(delta, 0.05);
+    f.now = travel(f.from, f.to, f.at);
+    f.settled = f.at >= travelTime(f.from, f.to);
   });
   return null;
 }
 
-function Record({ record, slot, slots, sheen, state, playing, onPick }: SceneState & { record: JukeboxRecord; slot: number; slots: number; sheen: THREE.Texture; playing: boolean; onPick: (slot: number) => void }) {
+interface RecordProps {
+  record: JukeboxRecord;
+  index: number;
+  rack: Rack;
+  flip: RefObject<Flip>;
+  sheen: THREE.Texture;
+  still: boolean;
+  onPick: (key: string) => void;
+}
+
+function Record({ record, index, rack, flip, sheen, still, onPick }: RecordProps) {
   const group = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
   const speed = useRef(0);
-  const pose = useRef(rackPose(slot, slots));
-  const { label, songs, caption } = record;
-  const face = useMemo(() => faceTexture(Math.min(songs, 10), label, caption, FACE_SIZE), [songs, label, caption]);
+  const { key, month, year, songs } = record;
+  const face = useMemo(() => {
+    const red = month % 2 === 0;
+    return faceTexture(Math.min(songs, 10), red ? RED : PAPER, year, FACE_SIZE, { text: String(month), ink: red ? PAPER : "#1d1b19" });
+  }, [month, year, songs]);
   useEffect(() => () => face.dispose(), [face]);
 
   useFrame((_, delta) => {
-    const s = state.current;
-    const dt = Math.min(delta, 0.1);
-    const p = pose.current;
-    const target = s.instant && s.chosen !== slot ? rackPose(slot, slots) : targetFor(p, slot, slots, s.chosen === slot, s.at);
-    for (const key of ["x", "y", "z", "face"] as const) p[key] = s.instant ? target[key] : approach(p[key], target[key], dt);
     if (!group.current || !spin.current) return;
-    group.current.position.set(p.x, p.y, p.z);
-    // face 0: disc axis along x (standing sideways); 1: axis towards the viewer (+z);
-    // 2: axis up (lying on the player).
-    group.current.rotation.set(0, 0, 0);
-    group.current.rotateY((Math.PI / 2) * (1 - Math.min(1, p.face)));
-    group.current.rotateX((-Math.PI / 2) * Math.max(0, p.face - 1));
+    const { now, settled } = flip.current;
+    const pose = poseAt(index - now, rack);
+    group.current.position.set(pose.x, RECORD_Y, pose.z);
+    group.current.rotation.y = pose.yaw;
 
-    const turning = playing && s.chosen === slot && !s.instant;
-    speed.current = THREE.MathUtils.damp(speed.current, turning ? PLAYING_SPEED : 0, 2.4, delta);
-    spin.current.rotation.z -= speed.current * dt;
-    // Off the player the label turns upright again.
-    if (!turning && p.face < 1.5) spin.current.rotation.z = approach(spin.current.rotation.z % (Math.PI * 2), 0, dt);
+    const turning = settled && index === now && !still;
+    const dt = Math.min(delta, 0.1);
+    speed.current = THREE.MathUtils.damp(speed.current, turning ? PLAYING_SPEED : 0, turning ? 2.4 : 9, dt);
+    spin.current.rotation.z = (spin.current.rotation.z - speed.current * dt) % (Math.PI * 2);
+    // Back in the rack the number stands upright again.
+    if (Math.abs(index - now) >= 1) {
+      speed.current = 0;
+      spin.current.rotation.z = 0;
+    }
   });
 
   function pick(event: ThreeEvent<MouseEvent>) {
     event.stopPropagation();
-    onPick(slot);
+    onPick(key);
   }
 
   return (
     <group ref={group} onClick={pick} onPointerOver={() => (document.body.style.cursor = "pointer")} onPointerOut={() => (document.body.style.cursor = "")}>
       {/* The disc is modelled in the x/y plane, axis along +z. */}
       <group ref={spin}>
-        <mesh rotation-x={Math.PI / 2} castShadow receiveShadow>
-          <cylinderGeometry args={[RADIUS, RADIUS, 0.04, 96]} />
-          <meshStandardMaterial color="#141312" roughness={0.4} />
+        <mesh rotation-x={Math.PI / 2} castShadow>
+          <cylinderGeometry args={[RADIUS, RADIUS, 0.045, 96]} />
+          <meshStandardMaterial color="#141211" roughness={0.35} metalness={0.1} />
         </mesh>
-        <mesh position-z={0.021}>
-          <circleGeometry args={[RADIUS, 96]} />
-          <meshPhysicalMaterial map={face} roughness={0.5} clearcoat={0.35} clearcoatRoughness={0.35} envMapIntensity={0.3} />
-        </mesh>
+        {[1, -1].map((side) => (
+          <mesh key={side} position-z={side * 0.024} rotation-y={side > 0 ? 0 : Math.PI} receiveShadow>
+            <circleGeometry args={[RADIUS * 0.995, 96]} />
+            <meshPhysicalMaterial map={face} roughness={0.55} specularIntensity={0.22} clearcoat={0.08} clearcoatRoughness={0.3} envMapIntensity={0.2} />
+          </mesh>
+        ))}
       </group>
       {/* The light stays where it is while the grooves turn under it. */}
-      <mesh position-z={0.024}>
-        <ringGeometry args={[LABEL_RADIUS * SCALE * 1.03, RADIUS * 0.985, 96]} />
+      <mesh position-z={0.027}>
+        <ringGeometry args={[((LABEL_RADIUS * RADIUS) / DISC_RADIUS) * 1.03, RADIUS * 0.985, 96]} />
         <meshBasicMaterial map={sheen} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </mesh>
     </group>
   );
 }
 
-const BEAM_Y = HIGH + 2;
+function wallTexture(): THREE.CanvasTexture {
+  const element = document.createElement("canvas");
+  const [w, h] = [(element.width = 2048), (element.height = 600)];
+  const ctx = element.getContext("2d");
+  if (!ctx) throw new Error("2D canvas is not available");
+  const flutes = 46;
+  for (let i = 0; i < flutes; i++) {
+    const x = (i * w) / flutes;
+    const shade = ctx.createLinearGradient(x, 0, x + w / flutes, 0);
+    for (const [at, color] of [[0, "#3d0d08"], [0.45, "#c93325"], [0.6, "#e04a37"], [1, "#4d110b"]] as const) shade.addColorStop(at, color);
+    ctx.fillStyle = shade;
+    ctx.fillRect(x, 0, w / flutes + 1, h);
+  }
+  // Lamps along the floor, and one behind the chosen record.
+  const floor = ctx.createLinearGradient(0, 0, 0, h);
+  for (const [at, color] of [[0, "rgba(18,8,6,.93)"], [0.55, "rgba(18,8,6,.45)"], [1, "rgba(255,160,90,.42)"]] as const) floor.addColorStop(at, color);
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, 0, w, h);
+  const lamp = ctx.createRadialGradient(w / 2, h * 0.55, 20, w / 2, h * 0.55, w * 0.32);
+  lamp.addColorStop(0, "rgba(255,190,130,.55)");
+  lamp.addColorStop(1, "rgba(255,170,110,0)");
+  ctx.fillStyle = lamp;
+  ctx.fillRect(0, 0, w, h);
+  const texture = new THREE.CanvasTexture(element);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 
-// The carriage runs along the beam above the record it holds.
-function Gantry({ slots, state }: SceneState & { slots: number }) {
-  const head = useRef<THREE.Group>(null);
-  const x = useRef(rackX(0, slots));
-  useFrame((_, delta) => {
-    const s = state.current;
-    if (!head.current || s.chosen < 0) return;
-    const target = s.at < CARRY_AT ? rackX(s.chosen, slots) : PLATTER.x;
-    x.current = s.instant ? target : approach(x.current, target, Math.min(delta, 0.1));
-    head.current.position.x = x.current;
+// The lamps dim while the records move and come up when one has arrived.
+function Wall({ halfWidth, flip, still }: { halfWidth: number; flip: RefObject<Flip>; still: boolean }) {
+  const texture = useMemo(wallTexture, []);
+  useEffect(() => () => texture.dispose(), [texture]);
+  const material = useRef<THREE.MeshBasicMaterial>(null);
+  const level = useRef(still ? 1 : 0.35);
+  useFrame(({ clock }, delta) => {
+    const on = flip.current.settled ? 1 + (still ? 0 : 0.06 * Math.sin(clock.elapsedTime * 2.1)) : 0.5;
+    level.current = still ? on : THREE.MathUtils.damp(level.current, on, 5, Math.min(delta, 0.1));
+    material.current?.color.setScalar(level.current);
   });
-  const left = rackX(0, slots) - 1;
-  const right = PLATTER.x + 1;
   return (
-    <group position-z={PLATTER.z}>
-      <mesh position={[(left + right) / 2, BEAM_Y, 0]} castShadow>
-        <boxGeometry args={[right - left, 0.1, 0.1]} />
-        <meshStandardMaterial color="#cfc7b8" metalness={0.75} roughness={0.32} />
-      </mesh>
-      <group ref={head} position-y={BEAM_Y}>
-        <mesh castShadow>
-          <boxGeometry args={[0.6, 0.3, 0.4]} />
-          <meshStandardMaterial color={INK} roughness={0.42} />
-        </mesh>
-        <mesh position-y={-0.4}>
-          <cylinderGeometry args={[0.03, 0.03, 0.6, 12]} />
-          <meshStandardMaterial color="#d6d0c4" metalness={0.9} roughness={0.2} />
-        </mesh>
-      </group>
-    </group>
+    <mesh position-z={-DEPTH}>
+      <planeGeometry args={[halfWidth * 2 + 1, WINDOW_HEIGHT + 0.9]} />
+      <meshBasicMaterial ref={material} map={texture} toneMapped={false} />
+    </mesh>
   );
 }
 
-function Rack({ slots }: { slots: number }) {
-  const places = rackPlaces(slots);
-  const left = rackX(0, slots) - 0.6;
-  const width = places * RACK_SPACING + 0.25;
+// The thickness of the cabinet around the opening, with the same corners as its CSS frame.
+function Opening({ halfWidth }: { halfWidth: number }) {
+  const geometry = useMemo(() => {
+    const [w, top, bottom] = [halfWidth, 1.3, 0.22];
+    const hole = new THREE.Path();
+    hole.moveTo(-w + bottom, -HALF);
+    hole.lineTo(w - bottom, -HALF);
+    hole.absarc(w - bottom, -HALF + bottom, bottom, -Math.PI / 2, 0, false);
+    hole.lineTo(w, HALF - top);
+    hole.absarc(w - top, HALF - top, top, 0, Math.PI / 2, false);
+    hole.lineTo(-w + top, HALF);
+    hole.absarc(-w + top, HALF - top, top, Math.PI / 2, Math.PI, false);
+    hole.lineTo(-w, -HALF + bottom);
+    hole.absarc(-w + bottom, -HALF + bottom, bottom, Math.PI, Math.PI * 1.5, false);
+    const shape = new THREE.Shape();
+    shape.moveTo(-w - 1, -HALF - 1);
+    shape.lineTo(w + 1, -HALF - 1);
+    shape.lineTo(w + 1, HALF + 1);
+    shape.lineTo(-w - 1, HALF + 1);
+    shape.closePath();
+    shape.holes.push(hole);
+    return new THREE.ExtrudeGeometry(shape, { depth: DEPTH, bevelEnabled: false, curveSegments: 32 });
+  }, [halfWidth]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
   return (
-    <group position={[left + width / 2, 0, 0]}>
-      <mesh position-y={0.15} castShadow receiveShadow>
-        <boxGeometry args={[width, 0.3, 3]} />
-        <meshPhysicalMaterial color="#e3dacb" roughness={0.5} clearcoat={0.35} clearcoatRoughness={0.4} />
-      </mesh>
-      {Array.from({ length: places }, (_, i) => (
-        <mesh key={i} position={[(i - (places - 1) / 2) * RACK_SPACING, 0.301, 0]} rotation-x={-Math.PI / 2}>
-          <planeGeometry args={[0.1, 2.4]} />
-          <meshBasicMaterial color={INK} transparent opacity={0.55} />
-        </mesh>
-      ))}
-    </group>
+    <mesh geometry={geometry} position-z={-DEPTH} castShadow receiveShadow>
+      <meshStandardMaterial color="#e2d6c2" roughness={0.6} />
+    </mesh>
   );
 }
 
-const FOV = 32;
-const VIEW = new THREE.Vector3(0.3, 0.3, 1).normalize(); // from the scene towards the camera
+function Rails({ halfWidth, rack }: { halfWidth: number; rack: Rack }) {
+  const places = 1 + Math.floor((halfWidth - 0.6 - rack.first) / rack.gap + 0.01);
+  return (
+    <>
+      <mesh position={[0, -HALF, -1.15]} receiveShadow>
+        <boxGeometry args={[halfWidth * 2 + 0.4, 0.12, 1.9]} />
+        <meshStandardMaterial color="#cfc8bd" metalness={0.9} roughness={0.25} envMapIntensity={2.4} />
+      </mesh>
+      {[-1, 1].flatMap((side) =>
+        Array.from({ length: places }, (_, k) => (
+          <mesh key={`${side}${k}`} position={[side * (rack.first + k * rack.gap), -HALF + 0.06, -1.05]} rotation-y={-side * 1.17}>
+            <torusGeometry args={[0.62, 0.018, 12, 64, Math.PI]} />
+            <meshStandardMaterial color="#cfc8bd" metalness={0.95} roughness={0.22} envMapIntensity={3.2} />
+          </mesh>
+        )),
+      )}
+    </>
+  );
+}
 
-// Everything from the rack to the player in view, on wide and narrow screens.
-function Fit({ slots }: { slots: number }) {
+function Scene({ records, chosen, still, onPick }: Props) {
   const { camera, size } = useThree();
-  useLayoutEffect(() => {
-    const left = rackX(0, slots) - 1.2;
-    const right = PLATTER.x + 3;
-    const tall = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-    const wide = (tall * size.width) / Math.max(1, size.height);
-    const distance = Math.max((right - left) / 2 / wide, 4 / tall) + 1.8;
-    const center = new THREE.Vector3((left + right) / 2, 2.5, 0);
-    camera.position.copy(center).addScaledVector(VIEW, distance);
-    camera.lookAt(center);
-  }, [camera, size, slots]);
-  return null;
-}
-
-export default function Jukebox({ records, state, onPick }: SceneState & { records: JukeboxRecord[]; onPick: (slot: number) => void }) {
-  const motion = useRef<TurntableMotion>({ deck: deckAt(0, 0.04), song: 0 });
-  const [playing, setPlaying] = useState(false);
+  // The opening is always as high as the canvas; its width follows the page.
+  const halfWidth = (HALF * size.width) / Math.max(1, size.height);
+  const rack = useMemo(() => rackFor(halfWidth, records.length), [halfWidth, records.length]);
+  // The first record comes out of the rack too, also when it is the only one.
+  const flip = useRef<Flip>({ from: -1, to: chosen, at: 0, now: -1, settled: false });
   const sheen = useMemo(() => sheenTexture(), []);
   useEffect(() => () => sheen.dispose(), [sheen]);
-  const still = state.current.instant;
+  useEffect(() => () => void (document.body.style.cursor = ""), []);
+  useLayoutEffect(() => {
+    camera.position.set(0, 0, CAMERA);
+    camera.lookAt(0, 0, 0);
+  }, [camera]);
+
   return (
-    <Canvas camera={{ fov: FOV, near: 1, far: 120 }} dpr={[1, 2]} shadows="percentage" gl={{ antialias: true, alpha: true, toneMapping: THREE.NeutralToneMapping }} role="img" aria-label="月ごとのレコードが並ぶジュークボックス">
-      <Studio />
-      <ambientLight intensity={0.4} />
+    <>
+      <Studio intensity={0.3} />
+      <hemisphereLight args={["#fff8ec", "#cdbfa8", 0.62]} />
       <directionalLight
-        position={[-3, 13, 5]}
-        intensity={2}
-        color="#fff9f0"
+        position={[-5, 8, 13]}
+        intensity={1.35}
+        color="#fff4e2"
         castShadow
         shadow-mapSize={[2048, 2048]}
-        shadow-radius={7}
+        shadow-radius={6}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
-        shadow-camera-left={-12}
-        shadow-camera-right={12}
-        shadow-camera-top={10}
-        shadow-camera-bottom={-8}
+        shadow-camera-left={-7}
+        shadow-camera-right={7}
+        shadow-camera-top={4}
+        shadow-camera-bottom={-4}
+        shadow-camera-far={40}
       />
-      <Clock state={state} motion={motion} onPlaying={setPlaying} />
-      <Fit slots={records.length} />
-      <Rack slots={records.length} />
-      <group position={[PLATTER.x - DISC_CENTER.x * SCALE, FLOOR, PLATTER.z - DISC_CENTER.z * SCALE]} scale={SCALE}>
-        <Plinth playing={playing} />
-        <Levels motion={motion} count={1} playing={playing} still={still} />
-        <Tonearm motion={motion} count={1} playing={playing} lifted={false} still={still} onArm={() => onPick(state.current.chosen)} />
-      </group>
-      <Gantry slots={records.length} state={state} />
-      {records.map((r, i) => (
-        <Record key={r.key} record={r} slot={i} slots={records.length} sheen={sheen} state={state} playing={playing} onPick={onPick} />
+      <pointLight position={[0, -0.4, 1.2]} color="#ffd9b0" intensity={2.2} distance={6} decay={1.6} />
+      <Mover flip={flip} chosen={chosen} still={still} />
+      <Wall halfWidth={halfWidth} flip={flip} still={still} />
+      <Opening halfWidth={halfWidth} />
+      <Rails halfWidth={halfWidth} rack={rack} />
+      {records.map((record, index) => (
+        <Record key={record.key} record={record} index={index} rack={rack} flip={flip} sheen={sheen} still={still} onPick={onPick} />
       ))}
+    </>
+  );
+}
+
+interface Props {
+  records: JukeboxRecord[];
+  chosen: number; // index into records
+  still: boolean; // prefers-reduced-motion
+  onPick: (key: string) => void;
+}
+
+export default function Jukebox(props: Props) {
+  const fov = THREE.MathUtils.radToDeg(2 * Math.atan(HALF / CAMERA));
+  return (
+    <Canvas camera={{ fov, near: 1, far: 40, position: [0, 0, CAMERA] }} dpr={[1, 2]} shadows="percentage" flat gl={{ antialias: true }} role="img" aria-label="月ごとのレコード">
+      <Scene {...props} />
     </Canvas>
   );
 }

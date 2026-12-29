@@ -39,7 +39,8 @@ function textOnArc(ctx: CanvasRenderingContext2D, text: string, radius: number, 
   });
 }
 
-export function faceTexture(tracks: number, color: string, caption: string, size = SIZE): THREE.CanvasTexture {
+// With `big` the label shows one large number above the caption, readable from a distance.
+export function faceTexture(tracks: number, color: string, caption: string, size = SIZE, big?: { text: string; ink: string }): THREE.CanvasTexture {
   const ctx = canvas(size);
   ctx.scale(size / SIZE, size / SIZE);
   ctx.translate(SIZE / 2, SIZE / 2);
@@ -77,24 +78,34 @@ export function faceTexture(tracks: number, color: string, caption: string, size
   circle(ctx, label);
   ctx.fillStyle = color;
   ctx.fill();
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
-  ctx.lineWidth = 2;
-  for (const r of [0.95, 0.42]) {
+  ctx.strokeStyle = big ? big.ink : "rgba(255, 255, 255, 0.35)";
+  ctx.globalAlpha = big ? 0.45 : 1;
+  ctx.lineWidth = big ? 4 : 2;
+  for (const r of big ? [0.92] : [0.95, 0.42]) {
     circle(ctx, label * r);
     ctx.stroke();
   }
-  ctx.fillStyle = PAPER;
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = big ? big.ink : PAPER;
   ctx.textAlign = "center";
-  ctx.textBaseline = "alphabetic";
-  ctx.font = `700 24px ${SANS}`;
-  textOnArc(ctx, "MUSIC TASTE ARCHAEOLOGY", label * 0.83, 7);
-  ctx.textBaseline = "middle";
-  ctx.font = `700 34px ${SANS}`;
-  ctx.fillText("33⅓", -label * 0.66, 0);
-  ctx.font = `400 22px ${SANS}`;
-  ctx.fillText("STEREO", label * 0.66, 0);
-  ctx.font = `700 40px ${SERIF}`;
-  ctx.fillText(caption, 0, label * 0.62);
+  if (big) {
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `700 ${Math.round(label * 0.78)}px ${SERIF}`;
+    ctx.fillText(big.text, 0, -label * 0.14);
+    ctx.font = `700 ${Math.round(label * 0.17)}px ${SANS}`;
+    ctx.fillText(caption, 0, label * 0.52);
+  } else {
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `700 24px ${SANS}`;
+    textOnArc(ctx, "MUSIC TASTE ARCHAEOLOGY", label * 0.83, 7);
+    ctx.textBaseline = "middle";
+    ctx.font = `700 34px ${SANS}`;
+    ctx.fillText("33⅓", -label * 0.66, 0);
+    ctx.font = `400 22px ${SANS}`;
+    ctx.fillText("STEREO", label * 0.66, 0);
+    ctx.font = `700 40px ${SERIF}`;
+    ctx.fillText(caption, 0, label * 0.62);
+  }
   circle(ctx, px(0.07));
   ctx.fillStyle = "#1d1b19";
   ctx.fill();
