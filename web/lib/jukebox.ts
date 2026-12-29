@@ -43,6 +43,7 @@ export function isLong(title: string): boolean {
 
 export const RADIUS = 1.3;
 export const WINDOW_HEIGHT = 2.98;
+export const WINDOW_CORNER = 0.81; // the upper corners, the same as --corner in globals.css
 const SLOT_GAP = 0.55;
 const EDGE = 0.62; // between the last record and the side of the window
 const YAW = 1.17; // how far a waiting record is turned away
