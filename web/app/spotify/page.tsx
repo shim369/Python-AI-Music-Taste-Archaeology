@@ -151,6 +151,7 @@ function LibraryImport() {
   const [sources, setSources] = useState<Origin[]>(["saved"]);
   const [savedMax, setSavedMax] = useState(200);
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
   const action = useAction();
 
   function toggle(origin: Origin) {
@@ -160,7 +161,26 @@ function LibraryImport() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (sources.length === 0) return action.setError("取り込み元を1つ以上選んでください。");
-    await action.run(async () => setResult(await api.spotifyImport(sources, savedMax)));
+    // One request per source keeps each request short and shows how far it got.
+    // Every source is saved as soon as it finishes, and importing again is safe.
+    const done: ImportResult = { results: [], error: null };
+    setResult(null);
+    await action.run(async () => {
+      try {
+        for (const [i, source] of sources.entries()) {
+          setProgress(`${ORIGIN_LABELS[source]}（${i + 1}/${sources.length}）`);
+          const part = await api.spotifyImport([source], savedMax);
+          done.results.push(...part.results);
+          if (part.error) {
+            done.error = part.error;
+            break;
+          }
+        }
+      } finally {
+        setProgress(null);
+        setResult({ ...done });
+      }
+    });
   }
 
   return (
@@ -178,11 +198,16 @@ function LibraryImport() {
           <input type="number" min={50} max={2000} step={50} value={savedMax} onChange={(e) => setSavedMax(Number(e.target.value))} />
         </label>
         <button type="submit" className="primary" disabled={action.busy}>
-          {action.busy ? "取り込み中…" : "取り込む"}
+          {action.busy ? `取り込み中… ${progress ?? ""}` : "取り込む"}
         </button>
       </form>
-      {action.error && <p className="form-error">{action.error}</p>}
-      {result && (
+      {action.error && (
+        <p className="form-error">
+          {action.error}
+          {result && result.results.length > 0 && "（ここまでの分は保存しました。もう一度取り込んでも重複しません）"}
+        </p>
+      )}
+      {result && (result.results.length > 0 || result.error) && (
         <>
           {result.error && <p className="form-error">{result.error.detail}（ここまでの分は保存しました）</p>}
           <div className="scroll">

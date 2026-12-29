@@ -14,12 +14,12 @@ Matching order:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from music_taste.database.base import utc_now
 from music_taste.database.models import (
@@ -31,7 +31,6 @@ from music_taste.database.models import (
     TrackOrigin,
     TrackOriginKind,
 )
-from music_taste.repositories.library import AlbumRepository, ArtistRepository, TrackRepository
 from music_taste.schemas.spotify import SpotifyAlbumRef, SpotifyArtistRef, SpotifyTrack
 from music_taste.services.spotify.client import SpotifyClient, TimeRange
 from music_taste.utils.normalize import normalize_text, track_key
@@ -76,13 +75,27 @@ class ImportSummary:
         return self.created + self.linked + self.existing + self.skipped
 
 
+# Keep each IN (...) list well below SQLite's and Postgres' parameter limits.
+_CHUNK = 500
+
+
+def _chunks(values: Sequence[str]) -> Iterator[Sequence[str]]:
+    for i in range(0, len(values), _CHUNK):
+        yield values[i : i + _CHUNK]
+
+
 class SpotifyImporter:
+    """Imports a batch with a fixed number of queries.
+
+    The hosted database can be far from the function (every query is a network round
+    trip), so existing tracks, artists and albums are loaded up front with a few
+    `IN (...)` queries and new rows are written in one flush at the end, instead of
+    looking each track up on its own.
+    """
+
     def __init__(self, session: Session, now: Callable[[], datetime] = utc_now) -> None:
         self._session = session
         self._now = now
-        self._tracks = TrackRepository(session)
-        self._artists = ArtistRepository(session)
-        self._albums = AlbumRepository(session)
 
     def known_spotify_ids(self, spotify_ids: Collection[str]) -> set[str]:
         """Which of these Spotify tracks are already in the library (by ID)."""
@@ -97,61 +110,90 @@ class SpotifyImporter:
         if origin is TrackOriginKind.MANUAL:
             raise ValueError("Spotify imports cannot use the manual origin")
         summary = ImportSummary()
+        items: list[tuple[SpotifyTrack, list[SpotifyArtistRef]]] = []
         seen: set[str] = set()
         for item in tracks:
             if item.id is not None and item.id in seen:
                 continue
             if item.id is not None:
                 seen.add(item.id)
-            self._import_one(item, origin, summary)
+            artist_refs = [a for a in item.artists if a.id is not None]
+            if item.is_local or item.id is None or not artist_refs:
+                summary.skipped += 1
+                continue
+            items.append((item, artist_refs))
+        if not items:
+            return summary
+
+        cache = _Prefetched.load(self._session, items)
+        imported: list[Track] = []
+        # Lookups come from the prefetched maps, so nothing needs flushing mid-loop.
+        with self._session.no_autoflush:
+            for item, artist_refs in items:
+                imported.append(self._import_one(item, artist_refs, origin, summary, cache))
         self._session.flush()
+        summary.track_ids = [t.id for t in imported]
         return summary
 
     def _import_one(
-        self, item: SpotifyTrack, origin: TrackOriginKind, summary: ImportSummary
-    ) -> None:
-        artist_refs = [a for a in item.artists if a.id is not None]
-        if item.is_local or item.id is None or not artist_refs:
-            summary.skipped += 1
-            return
-
-        track = self._tracks.get_by_spotify_id(item.id)
+        self,
+        item: SpotifyTrack,
+        artist_refs: list[SpotifyArtistRef],
+        origin: TrackOriginKind,
+        summary: ImportSummary,
+        cache: _Prefetched,
+    ) -> Track:
+        if item.id is None:  # filtered out in import_tracks
+            raise ValueError("a Spotify track without an ID cannot be imported")
+        key = track_key(item.name, artist_refs[0].name)
+        track = cache.tracks_by_spotify_id.get(item.id)
         if track is not None:
             summary.existing += 1
         else:
-            track = self._tracks.get_by_key(track_key(item.name, artist_refs[0].name))
+            track = cache.tracks_by_key.get(key)
             if track is None:
-                track = self._create(item, artist_refs)
+                track = self._create(item, artist_refs, key, cache)
                 summary.created += 1
             elif track.spotify_id is None:
-                self._link(track, item)
+                self._set_spotify_fields(track, item, self._now())
                 summary.linked += 1
             else:
                 summary.existing += 1
+            if track.spotify_id == item.id:
+                cache.tracks_by_spotify_id[item.id] = track
 
         self._add_origin(track, origin)
-        summary.track_ids.append(track.id)
+        return track
 
-    def _create(self, item: SpotifyTrack, artist_refs: list[SpotifyArtistRef]) -> Track:
+    def _create(
+        self,
+        item: SpotifyTrack,
+        artist_refs: list[SpotifyArtistRef],
+        key: str,
+        cache: _Prefetched,
+    ) -> Track:
         now = self._now()
-        # Resolve existing rows before building the track so autoflush never sees it half-built.
         unique_refs = {a.id: a for a in artist_refs if a.id is not None}
-        artists = [self._artist(spotify_id, ref, now) for spotify_id, ref in unique_refs.items()]
+        artists = [
+            self._artist(spotify_id, ref, now, cache) for spotify_id, ref in unique_refs.items()
+        ]
         album = (
-            self._album(item.album.id, item.album, now) if item.album and item.album.id else None
+            self._album(item.album.id, item.album, now, cache)
+            if item.album and item.album.id
+            else None
         )
         track = Track(
             title=item.name,
-            normalized_key=track_key(item.name, artist_refs[0].name),
+            normalized_key=key,
             album=album,
             metadata_source=MetadataSource.SPOTIFY,
             artist_links=[TrackArtist(artist=a, position=i) for i, a in enumerate(artists)],
+            origins=[],
         )
         self._set_spotify_fields(track, item, now)
-        return self._tracks.add(track)
-
-    def _link(self, track: Track, item: SpotifyTrack) -> None:
-        self._set_spotify_fields(track, item, self._now())
+        self._session.add(track)
+        cache.tracks_by_key[key] = track
+        return track
 
     @staticmethod
     def _set_spotify_fields(track: Track, item: SpotifyTrack, now: datetime) -> None:
@@ -165,8 +207,10 @@ class SpotifyImporter:
         if all(o.origin is not origin for o in track.origins):
             track.origins.append(TrackOrigin(origin=origin, first_seen_at=self._now()))
 
-    def _artist(self, spotify_id: str, ref: SpotifyArtistRef, now: datetime) -> Artist:
-        existing = self._artists.get_by_spotify_id(spotify_id)
+    def _artist(
+        self, spotify_id: str, ref: SpotifyArtistRef, now: datetime, cache: _Prefetched
+    ) -> Artist:
+        existing = cache.artists.get(spotify_id)
         if existing is not None:
             return existing
         artist = Artist(
@@ -177,10 +221,13 @@ class SpotifyImporter:
             spotify_fetched_at=now,
         )
         self._session.add(artist)
+        cache.artists[spotify_id] = artist
         return artist
 
-    def _album(self, spotify_id: str, ref: SpotifyAlbumRef, now: datetime) -> Album:
-        existing = self._albums.get_by_spotify_id(spotify_id)
+    def _album(
+        self, spotify_id: str, ref: SpotifyAlbumRef, now: datetime, cache: _Prefetched
+    ) -> Album:
+        existing = cache.albums.get(spotify_id)
         if existing is not None:
             return existing
         album = Album(
@@ -192,4 +239,60 @@ class SpotifyImporter:
             spotify_fetched_at=now,
         )
         self._session.add(album)
+        cache.albums[spotify_id] = album
         return album
+
+
+@dataclass
+class _Prefetched:
+    """Existing rows a batch can match, loaded with a few queries."""
+
+    tracks_by_spotify_id: dict[str, Track]
+    tracks_by_key: dict[str, Track]
+    artists: dict[str, Artist]
+    albums: dict[str, Album]
+
+    @classmethod
+    def load(
+        cls, session: Session, items: list[tuple[SpotifyTrack, list[SpotifyArtistRef]]]
+    ) -> _Prefetched:
+        track_ids = sorted({i.id for i, _ in items if i.id is not None})
+        keys = sorted({track_key(i.name, refs[0].name) for i, refs in items})
+        artist_ids = sorted({a.id for _, refs in items for a in refs if a.id is not None})
+        album_ids = sorted({i.album.id for i, _ in items if i.album and i.album.id})
+
+        tracks: dict[int, Track] = {}
+        for chunk in _chunks(track_ids):
+            stmt = select(Track).where(Track.spotify_id.in_(chunk))
+            tracks.update(
+                {t.id: t for t in session.scalars(stmt.options(selectinload(Track.origins)))}
+            )
+        for chunk in _chunks(keys):
+            stmt = select(Track).where(Track.normalized_key.in_(chunk))
+            tracks.update(
+                {t.id: t for t in session.scalars(stmt.options(selectinload(Track.origins)))}
+            )
+        artists: dict[str, Artist] = {}
+        for chunk in _chunks(artist_ids):
+            artists.update(
+                {
+                    a.spotify_id: a
+                    for a in session.scalars(select(Artist).where(Artist.spotify_id.in_(chunk)))
+                    if a.spotify_id
+                }
+            )
+        albums: dict[str, Album] = {}
+        for chunk in _chunks(album_ids):
+            albums.update(
+                {
+                    a.spotify_id: a
+                    for a in session.scalars(select(Album).where(Album.spotify_id.in_(chunk)))
+                    if a.spotify_id
+                }
+            )
+        return cls(
+            tracks_by_spotify_id={t.spotify_id: t for t in tracks.values() if t.spotify_id},
+            tracks_by_key={t.normalized_key: t for t in tracks.values()},
+            artists=artists,
+            albums=albums,
+        )

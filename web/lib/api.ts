@@ -260,6 +260,14 @@ export class ApiError extends Error {
   }
 }
 
+// For error pages that are not the API's own JSON (for example a timeout from the host).
+export function statusMessage(status: number): string {
+  if (status === 504) return "時間がかかりすぎて途中で止まりました。もう一度試してください。";
+  if (status === 502 || status === 503) return `サーバーが応答しませんでした（${status}）。少し待ってからもう一度試してください。`;
+  if (status >= 500) return `サーバーでエラーが起きました（${status}）。`;
+  return `うまくいきませんでした（${status}）。`;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     credentials: "same-origin",
@@ -269,7 +277,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (response.status === 401 && !path.startsWith("/api/auth/login")) throw new UnauthorizedError();
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
-    const detail = typeof body.detail === "string" ? body.detail : "サーバーに接続できませんでした。";
+    const detail = typeof body.detail === "string" ? body.detail : statusMessage(response.status);
     throw new ApiError(detail, response.status);
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
