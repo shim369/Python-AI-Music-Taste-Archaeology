@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import Loading from "@/components/Loading";
 import { api } from "@/lib/api";
 import { useAction, useLoad } from "@/lib/useLoad";
 
@@ -11,7 +12,7 @@ export default function AskGemini({ onAdded }: { onAdded: () => Promise<void> })
   const { data, error, reload } = useLoad(api.hypotheses);
   const action = useAction();
   const [created, setCreated] = useState<number | null>(null);
-  if (!data) return error ? <p className="ask form-error">{error}</p> : null;
+  if (!data) return error ? <p className="ask form-error">{error}</p> : <div className="ask"><Loading /></div>;
 
   const { needed, built } = data.preview;
   const missing = needed > 0 ? `評価とタグ付けの済んだ曲が、あと${needed}曲で使えます。` : built.payload.tags.length === 0 ? "評価した曲にタグが1つでも付くと使えます。" : null;

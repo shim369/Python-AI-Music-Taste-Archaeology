@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 
+import Loading from "@/components/Loading";
 import Page from "@/components/Page";
 import { api, type TagSummary } from "@/lib/api";
 import { useAction, useLoad } from "@/lib/useLoad";
@@ -48,6 +49,7 @@ export default function TagsPage() {
       </form>
       {notice && <p className="notice">{notice}</p>}
       {(action.error ?? tags.error) && <p className="form-error" role="alert">{action.error ?? tags.error}</p>}
+      {!tags.data && !tags.error && <Loading />}
       {tags.data && list.length === 0 && <p className="meta">タグはまだありません。</p>}
       <ul className="tag-list">
         {list.map((tag) => (

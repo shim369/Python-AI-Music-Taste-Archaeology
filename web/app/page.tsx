@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import Header from "@/components/Header";
+import Loading from "@/components/Loading";
 import TurntableHome from "@/components/TurntableHome";
 import { api } from "@/lib/api";
 import { pressRecord } from "@/lib/songs";
@@ -19,7 +20,7 @@ export default function HomePage() {
     <>
       <Header />
       <main>
-        {!record && !error && <p className="status">読み込み中…</p>}
+        {!record && !error && <Loading />}
         {error && (
           <p className="status" role="alert">
             {error}

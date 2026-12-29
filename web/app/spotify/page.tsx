@@ -2,6 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 
+import Loading from "@/components/Loading";
 import Page from "@/components/Page";
 import { api, EXPORT_CSV_URL, type ImportResult, type Origin, type SearchResult } from "@/lib/api";
 import { LIBRARY_SOURCES, ORIGIN_LABELS, SPOTIFY_ATTRIBUTION } from "@/lib/labels";
@@ -38,6 +39,7 @@ export default function SpotifyPage() {
     <Page kicker="SPOTIFY" title="Spotify から取り込む" lead="取り込んだ曲は「評価待ち」になります。順位・再生回数・再生日時は保存しません。" footer={SPOTIFY_ATTRIBUTION}>
       {returned && <p className="notice">{returned}</p>}
       {status.error && <p className="form-error" role="alert">{status.error}</p>}
+      {!s && !status.error && <Loading />}
       {s && !s.configured && <p className="panel">Spotify 連携は未設定です（MUSIC_TASTE_SPOTIFY_CLIENT_ID）。手動登録だけでも使えます。</p>}
       {s && s.configured && !s.connected && (
         <section className="panel">

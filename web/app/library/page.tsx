@@ -2,6 +2,7 @@
 
 import { type FormEvent, useMemo, useState } from "react";
 
+import Loading from "@/components/Loading";
 import Page from "@/components/Page";
 import TrackEditor, { TrackHeader } from "@/components/TrackEditor";
 import { api, EXPORT_CSV_URL, type TrackSummary, type Verdict } from "@/lib/api";
@@ -84,7 +85,8 @@ export default function LibraryPage() {
       </section>
       {notice && <p className="notice">{notice}</p>}
       {(tracks.error ?? tags.error) && <p className="form-error" role="alert">{tracks.error ?? tags.error}</p>}
-      <p className="meta">{tracks.data ? `${list.length}曲` : "読み込み中…"}</p>
+      {tracks.data && <p className="meta">{list.length}曲</p>}
+      {!tracks.data && !tracks.error && <Loading />}
       <ul className="library">
         {list.map((track) => (
           <li key={track.id} className={openId === track.id ? "open" : undefined}>

@@ -117,7 +117,7 @@ export default function ListenPage() {
 
   const song = songs?.[index];
   const current = page?.stations.find((s) => s.id === station);
-  const state = [playing && "is-playing", silent && "is-waiting", stuck && "is-stuck"].filter(Boolean).join(" ");
+  const state = [!songs && "is-loading", playing && "is-playing", silent && "is-waiting", stuck && "is-stuck"].filter(Boolean).join(" ");
 
   return (
     <>
@@ -230,7 +230,7 @@ export default function ListenPage() {
                 </Link>
               )}
               <p className="visually-hidden" role="status">
-                {playing && song ? `${song.title} を再生中` : ""}
+                {!songs ? "読み込み中" : playing && song ? `${song.title} を再生中` : ""}
               </p>
             </div>
           </section>
