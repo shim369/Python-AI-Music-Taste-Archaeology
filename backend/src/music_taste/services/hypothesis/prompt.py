@@ -34,6 +34,8 @@ direction が lower のときや思い当たらないときは空にします。
 """
 
 
+PROMPT = "次の集計から仮説を立ててください。"
+PROMPT_REVISE = "次の仮説が外れました。立て直してください。"
 MAX_REVISIONS = 3
 
 SYSTEM_REVISE = (
@@ -94,14 +96,6 @@ class Draft(BaseModel):
 
 class Drafts(BaseModel):
     hypotheses: list[Draft]
-
-
-def user_prompt(payload: GeminiPayload) -> str:
-    return "次の集計から仮説を立ててください。\n" + payload.model_dump_json()
-
-
-def revision_prompt(payload: RevisionPayload) -> str:
-    return "次の仮説が外れました。立て直してください。\n" + payload.model_dump_json()
 
 
 def output_schema(payload: GeminiPayload, limit: int = MAX_HYPOTHESES) -> dict[str, Any]:

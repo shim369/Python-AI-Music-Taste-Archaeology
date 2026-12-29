@@ -8,13 +8,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from music_taste.database.models import AnalysisKind, AnalysisRun, RunStatus
 from music_taste.services.gemini.client import JsonModel
-from music_taste.services.gemini.errors import GeminiError, GeminiResponseError
+from music_taste.services.gemini.errors import GeminiError
 from music_taste.services.gemini.names import artist_names, find_name, has_link
+from music_taste.services.gemini.run import ask
 from music_taste.services.library import LibraryService, TagSummary, TrackSummary
 from music_taste.utils.normalize import normalize_text
 
@@ -83,31 +83,17 @@ class TagSuggestionService:
         tags = library.list_tags()
         payload = _payload(comment.strip(), track, tracks, tags)
 
-        run = AnalysisRun(
-            kind=AnalysisKind.AI,
-            status=RunStatus.ERROR,
+        _, answer = ask(
+            self._session,
+            llm,
+            payload,
+            _Answer,
+            system=SYSTEM,
+            prompt="次の感想からタグの案を出してください。",
+            schema=SCHEMA,
             n_tracks=1,
-            llm_payload=payload.model_dump(mode="json"),
-            llm_model=llm.model,
         )
-        self._session.add(run)
-        try:
-            run.llm_raw_response = llm.generate_json(
-                system=SYSTEM,
-                prompt="次の感想からタグの案を出してください。\n" + payload.model_dump_json(),
-                schema=SCHEMA,
-            )
-            names = _Answer.model_validate_json(run.llm_raw_response).tags
-        except GeminiError as exc:
-            run.error_message = str(exc)
-            raise
-        except ValidationError:
-            run.error_message = "invalid JSON"
-            raise GeminiResponseError(
-                "Gemini の答えを読み取れませんでした。もう一度試してください。"
-            ) from None
-        run.status = RunStatus.OK
-        return _sort_out(names, track, tracks, tags)
+        return _sort_out(answer.tags, track, tracks, tags)
 
 
 def _payload(

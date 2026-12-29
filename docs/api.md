@@ -90,6 +90,16 @@ MUSIC_TASTE_COOKIE_SECURE=false uv run uvicorn music_taste.api.main:app --reload
 Gemini のエラーは `gemini_not_configured`（503）、`gemini_rejected`（502、キーかモデル名）、`gemini_rate_limited`（429）、`gemini_unavailable`・`gemini_bad_response`（502）、評価が足りないときは `not_enough_ratings`（409）です。
 仮説のために Gemini に送れるのは `services/gemini/payload.py` の許可リストにある項目と、立て直しのときの仮説の主張（`services/hypothesis/prompt.py` の `RevisionPayload`）だけです（[設計 §2.4](phase1-design.md)）。選曲に AI は使いません。
 
+## 好みの地層（Gemini）
+
+| メソッド | パス | 内容 |
+|---|---|---|
+| GET | `/api/strata` | `{"gemini_enabled", "ready", "payload", "strata"}`。`payload` は次に Gemini へ送る内容そのもの。`strata` は時期の名前と説明で、`start`・`end`（YYYY-MM、両端を含む）、`name`、`description`、`tags` |
+| POST | `/api/strata/generate` | Gemini に時期を分けて名前を付けさせ、前の名前と入れ替える。返すものは GET と同じ |
+
+評価とタグ付けの済んだ曲が3曲以上ある月だけを使い、「好き」な曲にタグが付いた月が2か月以上あると `ready` になります。足りないときは `not_enough_months`（409）です。送るのは、月ごとの評価数と「好き」の数、タグ名とその数だけです。
+重なる時期、知らない月、その時期に「好き」と付けていないタグだけの案は捨てます。使える案がなければ、前の名前を残します。
+
 ## コメントからのタグ案（Gemini）
 
 | メソッド | パス | 内容 |

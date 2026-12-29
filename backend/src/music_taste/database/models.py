@@ -436,6 +436,25 @@ class HypothesisCheck(Base):
     analysis_run: Mapped[AnalysisRun] = relationship(back_populates="checks")
 
 
+class Stratum(Base):
+    """A stretch of months with a name for what the user liked then."""
+
+    __tablename__ = "strata"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    analysis_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("analysis_runs.id", ondelete="SET NULL"), index=True
+    )
+    start_month: Mapped[str] = mapped_column(String(7))  # YYYY-MM, both inclusive
+    end_month: Mapped[str] = mapped_column(String(7))
+    name: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str] = mapped_column(Text)
+    # Tags of songs that were liked in these months.
+    tag_ids: Mapped[list[int]] = mapped_column(JSON)
+
+    analysis_run: Mapped[AnalysisRun | None] = relationship()
+
+
 # --- Infrastructure -------------------------------------------------------
 
 
