@@ -6,6 +6,18 @@ A personal web app for exploring your music taste through ratings, tags and data
 Rate tracks as like, neutral or dislike, then look for patterns and changes over time.
 The user interface is in Japanese.
 
+![The home screen: today's record on a 3D turntable, with the needle down on the first of six songs](docs/screenshots/home.jpg)
+
+| Next to listen | Monthly jukebox |
+| --- | --- |
+| ![The next song with its sleeve, stations made from tags, and the songs that follow](docs/screenshots/listen.jpg) | ![A jukebox with a button for each month, and the name Gemini gave to this layer of taste](docs/screenshots/months.jpg) |
+
+| Taste analysis | Rating and tagging |
+| --- | --- |
+| ![Tags that go with liked songs, a hypothesis the ratings refuted, and a reworked one](docs/screenshots/analysis.jpg) | ![Rating a song, with tags suggested by Gemini from the comment](docs/screenshots/queue.jpg) |
+
+Recorded locally with made-up songs, artists, covers and ratings. A dashed box stands in for Spotify's embedded player.
+
 ## Features
 
 - **Collect:** import saved, top and recently played tracks from Spotify, search Spotify or add tracks manually.
@@ -139,7 +151,7 @@ Add them under Settings → Environment Variables. Every option is described in 
 | `MUSIC_TASTE_GEMINI_API_KEY` (optional) | API key from [Google AI Studio](https://aistudio.google.com/). Used on the server only |
 | `MUSIC_TASTE_GEMINI_MODEL` (optional) | Gemini model name, for example `gemini-3.5-flash-lite` |
 
-Without the two Gemini variables, everything except tag suggestions and hypotheses works. On the free tier, Google uses what is sent to improve its products: your tag names, rating totals and, when you ask for tag suggestions, your comment.
+Without the two Gemini variables, everything except tag suggestions, hypotheses and layer names works. On the free tier, Google uses what is sent to improve its products: your tag names, rating totals and, when you ask for tag suggestions, your comment.
 
 Preview deployments run migrations too. To keep them away from production data, set `DATABASE_URL` for Production only, or give previews their own database (a Neon branch, for example). With Production only, previews report that no database is connected.
 
