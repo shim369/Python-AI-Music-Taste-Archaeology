@@ -8,6 +8,11 @@ export function spotifyTrackId(url: string | null): string | null {
   return url?.match(TRACK_URL)?.[1] ?? null;
 }
 
+export function spotifyUri(url: string | null): string | null {
+  const id = spotifyTrackId(url);
+  return id && `spotify:track:${id}`;
+}
+
 export interface Track extends DailySong {
   no: number; // from 1
   uri: string;
@@ -15,8 +20,8 @@ export interface Track extends DailySong {
 
 export function pressRecord(songs: DailySong[]): Track[] {
   const playable = songs.flatMap((song) => {
-    const id = spotifyTrackId(song.track.spotify_url);
-    return id ? [{ ...song, uri: `spotify:track:${id}` }] : [];
+    const uri = spotifyUri(song.track.spotify_url);
+    return uri ? [{ ...song, uri }] : [];
   });
   return playable.map((song, i) => ({ ...song, no: i + 1 }));
 }

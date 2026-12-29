@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MonthDetail, MonthlyTaste } from "@/lib/api";
+import type { PlaybackUpdate } from "@/lib/spotifyEmbed";
 
 const rate = (k: number, n: number) => ({ n, k, rate: n ? k / n : null, ci_low: n ? 0.3 : null, ci_high: n ? 0.8 : null });
 const month = (m: string, k: number, n: number, ids: number[]): MonthlyTaste => ({
@@ -26,11 +27,12 @@ const months = [
   month("2026-12", 9, 19, ids(8, 19)),
 ];
 let listed = months;
+const offSpotify = new Set([5, 24]);
 const detail = (m: MonthlyTaste): MonthDetail => ({
   summary: m,
   tracks: m.track_ids.map((id) => ({
     verdict_then: "like",
-    track: { id, pseudonym: `T${id}`, title: `曲${id}`, artists: ["歌手"], album: null, image_url: null, spotify_url: null, metadata_source: "manual", origins: ["manual"], verdict: id === 5 ? "dislike" : "like", score: null, comment: null, rated_at: null, tags: [], tag_ids: [], tags_reviewed: false, created_at: "" },
+    track: { id, pseudonym: `T${id}`, title: `曲${id}`, artists: ["歌手"], album: null, image_url: null, spotify_url: offSpotify.has(id) ? null : `https://open.spotify.com/track/s${id}`, metadata_source: "manual", origins: ["manual"], verdict: id === 5 ? "dislike" : "like", score: null, comment: null, rated_at: null, tags: [], tag_ids: [], tags_reviewed: false, created_at: "" },
   })),
 });
 
@@ -42,6 +44,47 @@ vi.mock("@/lib/api", async (original) => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }), usePathname: () => "/months" }));
 vi.mock("next/dynamic", () => ({ default: () => () => <div data-testid="jukebox" /> }));
 vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
+
+// Stands in for Spotify's player: keeps what it was told and reports back like the real one.
+class Player {
+  playing = false;
+  gone = false;
+  constructor(public uri: string) {}
+  listener: (e: PlaybackUpdate) => void = () => {};
+  addListener(_: string, listener: (e: PlaybackUpdate) => void) {
+    this.listener = listener;
+  }
+  report(isPaused: boolean, position = 1000) {
+    this.playing = !isPaused;
+    this.listener({ data: { isPaused, position, duration: 200_000 } });
+  }
+  loadUri(uri: string) {
+    this.uri = uri;
+  }
+  resume() {
+    this.report(false);
+  }
+  pause() {
+    this.report(true);
+  }
+  destroy() {
+    this.gone = true;
+    this.playing = false;
+  }
+}
+const players: Player[] = [];
+let blocked = false;
+vi.mock("@/lib/spotifyEmbed", () => ({
+  loadIframeApi: () =>
+    blocked
+      ? Promise.reject(new Error("blocked"))
+      : Promise.resolve({
+          createController(_: HTMLElement, { uri }: { uri: string }, done: (player: Player) => void) {
+            players.push(new Player(uri));
+            done(players.at(-1)!);
+          },
+        }),
+}));
 
 import MonthsPage from "./page";
 
@@ -56,7 +99,10 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   monthApi.mockClear();
+  Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: true }, configurable: true }); // a card was pressed
   listed = months;
+  blocked = false;
+  players.length = 0;
 });
 
 afterEach(async () => {
@@ -149,5 +195,105 @@ describe("MonthsPage", () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toBe("この月の曲目を読み込めませんでした。");
     await press("12月");
     expect(titles()).toHaveLength(8);
+  });
+
+  describe("playing", () => {
+    const player = () => players.at(-1)!;
+    const card = (title: string) => [...container.querySelectorAll<HTMLElement>(".card")].find((c) => c.querySelector(".name")?.textContent === title)!;
+    const settle = () => act(async () => new Promise((r) => setTimeout(r, 330))); // the hook lets a choice rest for 300 ms
+    const tap = async (title: string) => {
+      await act(async () => card(title).click());
+      await settle();
+    };
+    const finish = async () => {
+      await act(async () => player().report(false, 199_000));
+      await act(async () => player().report(true, 0));
+      await settle();
+    };
+
+    it("plays the pressed song on this page; pressed again it pauses, and goes on", async () => {
+      await open();
+      expect(container.querySelector("a.card")).toBeNull();
+      expect(player().playing).toBe(false); // nothing plays by itself
+      await tap("曲10");
+      expect(player()).toMatchObject({ uri: "spotify:track:s10", playing: true });
+      expect(card("曲10").className).toBe("card on sounding");
+      expect(container.querySelector('[role="status"]')?.textContent).toBe("曲10 を再生中");
+
+      await tap("曲10");
+      expect(player().playing).toBe(false);
+      expect(card("曲10").className).toBe("card paused");
+      await tap("曲10");
+      expect(player()).toMatchObject({ uri: "spotify:track:s10", playing: true });
+
+      await tap("曲12");
+      expect(player()).toMatchObject({ uri: "spotify:track:s12", playing: true });
+      expect(container.querySelectorAll(".card.on")).toHaveLength(1);
+      expect(players).toHaveLength(1); // one player for the whole month
+    });
+
+    it("goes on to the next song and turns the cards with it", async () => {
+      await open();
+      await tap("曲15"); // the eighth card
+      await finish();
+      expect(player()).toMatchObject({ uri: "spotify:track:s16", playing: true });
+      expect(card("曲16").className).toBe("card on sounding");
+      expect(titles()[0]).toBe("曲16");
+    });
+
+    it("leaves the cards alone while another page is being read", async () => {
+      await open();
+      await tap("曲8");
+      await press("次の曲目");
+      await finish();
+      expect(player().uri).toBe("spotify:track:s9");
+      expect(titles()[0]).toBe("曲16");
+    });
+
+    it("cannot press songs that are not on Spotify, skips them, and stops after the last", async () => {
+      await open();
+      await press("次の曲目");
+      await press("次の曲目");
+      expect(card("曲24").tagName).toBe("SPAN");
+      expect(card("曲24").className).toBe("card mute");
+      await press("前の曲目");
+      await tap("曲23");
+      await finish();
+      expect(player()).toMatchObject({ uri: "spotify:track:s25", playing: true });
+      await finish();
+      expect(player()).toMatchObject({ uri: "spotify:track:s26", playing: true });
+      await finish();
+      expect(player().playing).toBe(false);
+      expect(card("曲26").className).toBe("card paused");
+      await tap("曲26");
+      expect(player().playing).toBe(true);
+    });
+
+    it("stops when the month changes; the new month waits for a press", async () => {
+      await open();
+      await tap("曲8");
+      const before = player();
+      await press("10月");
+      await settle();
+      expect(before).toMatchObject({ gone: true, playing: false });
+      expect(player()).toMatchObject({ uri: "spotify:track:s4", playing: false });
+      expect(container.querySelector(".card.on, .card.paused")).toBeNull();
+      await tap("曲4");
+      expect(player().playing).toBe(true);
+    });
+
+    it("marks the card when play is pressed inside Spotify's player", async () => {
+      await open();
+      await act(async () => new Promise((r) => setTimeout(r, 1600)));
+      await act(async () => player().report(false));
+      expect(card("曲8").className).toBe("card on sounding");
+    });
+
+    it("leads to Spotify when its player cannot be loaded", async () => {
+      blocked = true;
+      await open();
+      expect(card("曲8").getAttribute("href")).toBe("https://open.spotify.com/track/s8");
+      expect(container.querySelector(".cabinet-player")?.className).toContain("off");
+    });
   });
 });
