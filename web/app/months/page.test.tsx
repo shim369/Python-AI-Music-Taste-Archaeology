@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { MonthDetail, MonthlyTaste } from "@/lib/api";
+import type { MonthDetail, MonthlyTaste, StrataState } from "@/lib/api";
 import type { PlaybackUpdate } from "@/lib/spotifyEmbed";
 
 const rate = (k: number, n: number) => ({ n, k, rate: n ? k / n : null, ci_low: n ? 0.3 : null, ci_high: n ? 0.8 : null });
@@ -36,10 +36,14 @@ const detail = (m: MonthlyTaste): MonthDetail => ({
   })),
 });
 
+const layer = (start: string, end: string, name: string) => ({ start, end, name, description: `${name}の説明`, tags: ["静か"] });
+const noStrata: StrataState = { gemini_enabled: false, ready: false, strata: [] };
+let strata = noStrata;
+const nameStrata = vi.fn(() => Promise.resolve(strata));
 const monthApi = vi.fn((m: string) => Promise.resolve(detail(months.find((x) => x.month === m)!)));
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
-  api: { months: () => Promise.resolve(listed), month: (m: string) => monthApi(m), logout: vi.fn() },
+  api: { months: () => Promise.resolve(listed), month: (m: string) => monthApi(m), strata: () => Promise.resolve(strata), nameStrata: () => nameStrata(), logout: vi.fn() },
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }), usePathname: () => "/months" }));
 vi.mock("next/dynamic", () => ({ default: () => () => <div data-testid="jukebox" /> }));
@@ -101,6 +105,7 @@ beforeEach(() => {
   monthApi.mockClear();
   Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: true }, configurable: true }); // a card was pressed
   listed = months;
+  strata = noStrata;
   blocked = false;
   players.length = 0;
 });
@@ -134,6 +139,31 @@ describe("MonthsPage", () => {
     expect(titles()).toHaveLength(8);
     expect(container.querySelector(".card")?.textContent).toBe("1曲8歌手");
     expect(container.textContent).not.toMatch(/好き|%|★/);
+  });
+
+  it("shows the layer of taste that the chosen month belongs to", async () => {
+    strata = { gemini_enabled: true, ready: true, strata: [layer("2026-09", "2026-10", "静けさの秋")] };
+    const note = () => container.querySelector(".stratum")?.textContent;
+    await open();
+    expect(note()).toContain("この月の地層には、まだ名前がありません。");
+    await press("10月");
+    expect(note()).toContain("2026年9月〜2026年10月の地層静けさの秋静けさの秋の説明#静か");
+
+    expect(nameStrata).not.toHaveBeenCalled();
+    nameStrata.mockResolvedValue({ ...strata, strata: [layer("2026-10", "2026-12", "轟音の冬")] });
+    await act(async () => container.querySelector<HTMLButtonElement>(".stratum button")!.click());
+    expect(note()).toContain("轟音の冬");
+  });
+
+  it("says nothing about layers without Gemini, and what is missing with too few months", async () => {
+    await open();
+    expect(container.querySelector(".stratum")).toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    strata = { ...noStrata, gemini_enabled: true };
+    await open();
+    expect(container.querySelector(".stratum")?.textContent).toContain("2か月たまると");
+    expect(container.querySelector(".stratum button")).toBeNull();
   });
 
   it("has twelve keys; only months with a record can be pressed", async () => {

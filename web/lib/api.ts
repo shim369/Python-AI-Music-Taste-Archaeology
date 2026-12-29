@@ -236,6 +236,13 @@ export interface HypothesesState {
   hypotheses: Hypothesis[];
 }
 
+export interface StrataState {
+  gemini_enabled: boolean;
+  ready: boolean; // enough months to ask Gemini
+  // In order; months are YYYY-MM, both inclusive.
+  strata: { start: string; end: string; name: string; description: string; tags: string[] }[];
+}
+
 export interface DailySong {
   track: TrackSummary;
   label: string; // why the app chose it
@@ -325,6 +332,9 @@ export const api = {
   analysis: () => request<TasteReport>("/api/analysis"),
   months: () => request<MonthlyTaste[]>("/api/months"),
   month: (month: string) => request<MonthDetail>(`/api/months/${encodeURIComponent(month)}`),
+
+  strata: () => request<StrataState>("/api/strata"),
+  nameStrata: () => request<StrataState>("/api/strata/generate", { method: "POST" }),
 
   tracks: (filter: TrackFilterParams = {}) => request<TrackSummary[]>(`/api/tracks${query({ ...filter })}`),
   addTrack: (title: string, artists: string[], album: string | null) =>

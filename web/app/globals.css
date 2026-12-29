@@ -1432,6 +1432,51 @@ td.name {
   margin-bottom: 0;
 }
 
+/* The layer of taste stands in the empty space beside the title. */
+@media (min-width: 801px) {
+  .jukebox-title {
+    display: grid;
+    grid-template-columns: auto minmax(0, 340px);
+    justify-content: space-between;
+    align-items: end;
+    gap: 24px;
+  }
+}
+
+.stratum {
+  padding-left: 16px;
+  border-left: 3px solid var(--red);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.stratum h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 20px;
+  line-height: 1.4;
+}
+
+.stratum p {
+  margin: 0;
+}
+
+.stratum-text {
+  animation: loading-in 0.5s ease-out;
+}
+
+.text-button {
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--red);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .cabinet {
   position: relative;
   width: calc(var(--u) * 12.2);
@@ -1870,6 +1915,10 @@ button.card {
 
   .cabinet-base {
     display: contents;
+  }
+
+  .stratum {
+    margin: 18px 0 8px;
   }
 
   .cabinet-year {

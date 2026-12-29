@@ -13,23 +13,24 @@ from sqlalchemy.orm import Session
 
 from music_taste.config import AnalysisThresholds
 from music_taste.database.models import (
-    AnalysisKind,
     AnalysisRun,
     CheckVerdict,
     Hypothesis,
     HypothesisCheck,
     HypothesisSource,
     HypothesisStatus,
-    RunStatus,
 )
 from music_taste.services.analysis.stats import Finding
 from music_taste.services.gemini.client import JsonModel
-from music_taste.services.gemini.errors import GeminiError, GeminiResponseError
+from music_taste.services.gemini.errors import GeminiError
 from music_taste.services.gemini.payload import BuiltPayload, GeminiPayload, build_payload
+from music_taste.services.gemini.run import ask
 from music_taste.services.hypothesis.picks import JudgedRule, Pick, pick_tracks
 from music_taste.services.hypothesis.prompt import (
     MAX_HYPOTHESES,
     MAX_REVISIONS,
+    PROMPT,
+    PROMPT_REVISE,
     SYSTEM,
     SYSTEM_REVISE,
     Claim,
@@ -40,8 +41,6 @@ from music_taste.services.hypothesis.prompt import (
     RevisionPayload,
     clean_genres,
     output_schema,
-    revision_prompt,
-    user_prompt,
 )
 from music_taste.services.hypothesis.rules import Direction, Judgement, Metric, Rule, judge
 from music_taste.services.library import LibraryService, NotFoundError, TagSummary, TrackSummary
@@ -181,7 +180,7 @@ class HypothesisService:
             lib,
             payload,
             system=SYSTEM,
-            prompt=user_prompt(payload),
+            prompt=PROMPT,
             schema=output_schema(payload),
         )
 
@@ -233,7 +232,7 @@ class HypothesisService:
             lib,
             payload,
             system=SYSTEM_REVISE,
-            prompt=revision_prompt(payload),
+            prompt=PROMPT_REVISE,
             schema=output_schema(stats, MAX_REVISIONS),
         )
         self._record_check(run, old, judgement)
@@ -263,29 +262,18 @@ class HypothesisService:
         prompt: str,
         schema: dict[str, Any],
     ) -> tuple[AnalysisRun, list[Draft]]:
-        """Sends one request and records it."""
-        run = AnalysisRun(
-            kind=AnalysisKind.AI,
-            status=RunStatus.ERROR,
+        run, answer = ask(
+            self._session,
+            llm,
+            payload,
+            Drafts,
+            system=system,
+            prompt=prompt,
+            schema=schema,
             n_tracks=len(lib.tracks),
             n_rated=sum(1 for t in lib.tracks if t.is_rated),
-            llm_payload=payload.model_dump(mode="json"),
-            llm_model=llm.model,
         )
-        self._session.add(run)
-        try:
-            run.llm_raw_response = llm.generate_json(system=system, prompt=prompt, schema=schema)
-            drafts = Drafts.model_validate_json(run.llm_raw_response).hypotheses
-        except GeminiError as exc:
-            run.error_message = str(exc)
-            raise
-        except ValidationError:
-            run.error_message = "invalid JSON"
-            raise GeminiResponseError(
-                "Gemini の答えを読み取れませんでした。もう一度試してください。"
-            ) from None
-        run.status = RunStatus.OK
-        return run, drafts
+        return run, answer.hypotheses
 
     def _store(
         self,

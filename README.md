@@ -11,7 +11,7 @@ The user interface is in Japanese.
 - **Collect:** import saved, top and recently played tracks from Spotify, search Spotify or add tracks manually.
 - **Rate:** listen to tracks while adding a verdict, an optional 1–5 star rating, subjective tags and comments. Gemini can suggest tags from what you wrote (optional).
 - **Listen:** the home screen has one record a day with six automatically chosen tracks. Put the needle down to play them from the top.
-- **Explore:** browse a monthly jukebox of your listening preferences.
+- **Explore:** browse a monthly jukebox of your listening preferences. Gemini can name the layers of your taste over time (optional).
 - **Analyze:** see which tags go with the songs you like, and which artists you like most songs by. Hypotheses that your ratings refute can be reworked with Gemini (optional).
 - **Next to listen:** An endless queue that works from zero ratings. It finds tracks outside your library by searching Spotify for artists you like, for guests on tracks you know and for artists you have not rated yet, and it adapts as you press the heart or skip. Your tags are stations, and Gemini can suggest more from your own tag names and rating totals.
 - **Playlists:** create Spotify playlists from selected star ratings, choose their visibility, and browse and play your playlists.
