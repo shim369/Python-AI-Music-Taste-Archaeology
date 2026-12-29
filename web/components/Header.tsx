@@ -68,11 +68,18 @@ export default function Header() {
         <span aria-hidden="true" />
       </button>
       <nav id="main-navigation" aria-label="メイン" hidden={!menuOpen}>
-        {LINKS.map((link) => (
-          <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined} onClick={() => setMenuOpen(false)}>
-            {link.label}
-          </Link>
-        ))}
+        <div className="menu-heading">
+          <span className="menu-eyebrow">MUSIC TASTE ARCHAEOLOGY</span>
+          <span className="menu-title">Explore<span aria-hidden="true">.</span></span>
+          <span className="menu-caption">あなたの音楽を、たどる。</span>
+        </div>
+        <div className="menu-links">
+          {LINKS.map((link) => (
+            <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined} onClick={() => setMenuOpen(false)}>
+              {link.label}
+            </Link>
+          ))}
+        </div>
         <button type="button" onClick={logout}>
           ログアウト
         </button>
