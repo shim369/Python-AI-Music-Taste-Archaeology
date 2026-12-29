@@ -164,7 +164,7 @@ button {
   border-top: 1.5px solid var(--red);
   border-right: 1.5px solid var(--red);
   opacity: 0;
-  transform: translate(-4px, 4px);
+  transform: translateX(-4px) rotate(45deg); /* the corner of the box points right */
   transition: opacity 180ms ease, transform 180ms ease;
 }
 
@@ -178,7 +178,7 @@ button {
 .site-header nav a:focus-visible::after,
 .site-header nav a[aria-current="page"]::after {
   opacity: 1;
-  transform: none;
+  transform: rotate(45deg);
 }
 
 .site-header nav a[aria-current="page"] {
@@ -1312,7 +1312,7 @@ td.name {
 /* One cabinet seen from the front. --u is a hundredth of the drawing it was built from:
    the cabinet is 12.2u wide, and on a computer all of it fits into the window. */
 .jukebox {
-  --u: clamp(58px, min((100vw - 48px) / 12.2, (100svh - 208px) / 7.98), 124px);
+  --u: clamp(58px, min((100vw - 48px) / 12.2, (100svh - 232px) / 7.98), 124px);
   --lacquer: #efe4d1;
   --lacquer-dark: #cbbca3;
   --black: #211d1a;
@@ -1669,9 +1669,9 @@ button.card {
    want the player seen as it is, so nothing covers it. */
 .cabinet-base {
   display: grid;
-  grid-template: "year player credit" minmax(40px, auto) / 1fr minmax(0, 470px) 1fr;
+  grid-template: "year player ." minmax(40px, auto) ". credit ." / 1fr minmax(0, 470px) 1fr;
   align-items: center;
-  gap: 20px;
+  gap: 8px 20px;
   padding-bottom: 14px;
 }
 
@@ -1705,7 +1705,8 @@ button.card {
   grid-area: credit;
   color: var(--sub);
   font-size: 11px;
-  text-align: right;
+  line-height: 16px;
+  text-align: center;
 }
 
 /* Phones and upright tablets: one column. */
@@ -1807,7 +1808,8 @@ button.card {
   }
 
   .cabinet-credit {
-    order: 4;
+    order: 2;
+    margin-top: -4px;
   }
 }
 
