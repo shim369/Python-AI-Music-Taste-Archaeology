@@ -110,6 +110,11 @@ async function land() {
 }
 
 describe("TurntableHome", () => {
+  it("does not say that a song was chosen for its artist", async () => {
+    await render([track(1, "aaa", "好きなアーティスト")]);
+    expect([...rows()].map((r) => r.textContent)).toEqual(["1曲aaa 歌手"]);
+  });
+
   it("shows the songs and nothing to rate, count or explain", async () => {
     setReducedMotion(true);
     await render();

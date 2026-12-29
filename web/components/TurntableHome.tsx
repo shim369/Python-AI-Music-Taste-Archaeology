@@ -18,7 +18,7 @@ const LANDS_AT = 0.9; // of that way; the rest keeps the needle from lifting at 
 const FOLLOW_S = 0.7; // the arm follows the scroll with a little inertia
 const MOVE_S = 0.7; // from one song to another
 
-const WAITING = "評価待ち"; // the label of a song without a reason of its own
+const UNSAID = ["評価待ち", "好きなアーティスト"]; // reasons for choosing a song that are not worth a label
 
 export default function TurntableHome({ day, tracks }: { day: string; tracks: Track[] }) {
   const section = useRef<HTMLElement>(null);
@@ -224,7 +224,7 @@ export default function TurntableHome({ day, tracks }: { day: string; tracks: Tr
                     {t.track.title}
                     <span className="artist"> {t.track.artists.join(", ")}</span>
                   </span>
-                  {t.label !== WAITING && (
+                  {!UNSAID.includes(t.label) && (
                     <>
                       <span className="dots" aria-hidden="true" />
                       <span className="theme">{t.label}</span>
