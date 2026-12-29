@@ -454,6 +454,7 @@ button {
 
 /* The needle is down but the browser waits for a tap: the button calls for it. */
 .is-waiting .cue::after,
+.tap-to-play,
 .is-stuck .liked-embed {
   animation: call 1.5s ease-out infinite;
 }
@@ -463,6 +464,28 @@ button {
   position: absolute;
   inset: 0;
   border-radius: 50%;
+}
+
+.tap-to-play {
+  position: absolute;
+  top: 44%;
+  left: 43%;
+  width: clamp(92px, 9vw, 132px);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--side);
+  translate: -50% -50%;
+  cursor: pointer;
+}
+
+.tap-to-play::before {
+  content: "";
+  position: absolute;
+  inset: 31% 27% 31% 36%;
+  background: var(--paper);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
 @keyframes call {
@@ -1441,6 +1464,7 @@ td.name {
   }
 
   .is-waiting .cue::after,
+  .tap-to-play,
   .is-stuck .liked-embed {
     box-shadow: 0 0 0 5px color-mix(in srgb, var(--side) 45%, transparent);
   }

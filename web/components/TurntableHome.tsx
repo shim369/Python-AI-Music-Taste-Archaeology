@@ -72,7 +72,7 @@ export default function TurntableHome({ tracks }: { tracks: Track[] }) {
   );
 
   const sound = useNeedleSound({ songs, index: active, onStartedElsewhere: select });
-  const { playing, silent, stuck, lifted, position } = sound;
+  const { playing, silent, held, stuck, lifted, position } = sound;
 
   // The song's own progress moves the needle within its track and fills the line under it.
   useEffect(() => {
@@ -120,7 +120,7 @@ export default function TurntableHome({ tracks }: { tracks: Track[] }) {
               motion={motion}
               sides={sides}
               playing={playing}
-              lifted={lifted}
+              lifted={lifted || held}
               inviting={!touched}
               waiting={silent}
               still={reduced}
@@ -130,6 +130,8 @@ export default function TurntableHome({ tracks }: { tracks: Track[] }) {
           ) : (
             <p className="no-webgl">このブラウザでは3D表示が使えないため、曲目だけを表示しています。</p>
           )}
+          {/* The browser waits for a tap. Any tap on the page will do; this shows that one is needed. */}
+          {silent && !stuck && <button type="button" className="tap-to-play" aria-label="音を出す" />}
           {!reduced && (
             <span className="scroll-cue" aria-hidden="true">
               <i />
