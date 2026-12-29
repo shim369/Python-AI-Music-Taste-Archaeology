@@ -226,6 +226,7 @@ export interface Hypothesis {
   direction: "higher" | "lower";
   genres: string[];
   judgement: Judgement;
+  revised_from: string | null; // title of the refuted hypothesis that this one replaces
 }
 
 export interface HypothesesState {
@@ -350,6 +351,9 @@ export const api = {
 
   hypotheses: () => request<HypothesesState>("/api/hypotheses"),
   generateHypotheses: () => request<{ created: number; known: number; dropped: number }>("/api/hypotheses/generate", { method: "POST" }),
+  reviseHypothesis: (id: number) =>
+    request<{ created: number; known: number; dropped: number; refuted: number }>(`/api/hypotheses/${id}/revise`, { method: "POST" }),
+  dismissHypothesis: (id: number) => request<void>(`/api/hypotheses/${id}`, { method: "DELETE" }),
   next: (station: string | null, seen: string[]) => request<NextPage>(`/api/next${query({ station: station ?? undefined, seen: seen.slice(-300) })}`),
   answerNext: (spotifyId: string, verdict: "like" | "dislike" | null) => request<NextSong>(`/api/next/${spotifyId}`, json("PUT", { verdict })),
 

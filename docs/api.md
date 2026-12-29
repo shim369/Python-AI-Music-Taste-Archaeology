@@ -84,10 +84,11 @@ MUSIC_TASTE_COOKIE_SECURE=false uv run uvicorn music_taste.api.main:app --reload
 |---|---|---|
 | GET | `/api/hypotheses` | 仮説の一覧。判定はいまの評価から毎回計算する。`preview.built.payload` は次に Gemini へ送る内容そのもの、`preview.needed` は仮説を立てるまでに足りない曲数 |
 | POST | `/api/hypotheses/generate` | Gemini に仮説を立てさせて保存する。`{"created", "known", "dropped"}`（新しい仮説・すでにある主張・知らないタグを使った答え） |
+| POST | `/api/hypotheses/{id}/revise` | 評価と合わなかった仮説を Gemini で立て直す。`{"created", "known", "dropped", "refuted"}`。`refuted` は、いまの評価にもう合わないので保存しなかった案の数。新しい仮説が1つでもできたら、元の仮説は一覧から外れる。外れていない仮説には `not_refuted`（409）を返す |
 | DELETE | `/api/hypotheses/{id}` | 仮説を外す。同じ主張はもう出ない（204） |
 
 Gemini のエラーは `gemini_not_configured`（503）、`gemini_rejected`（502、キーかモデル名）、`gemini_rate_limited`（429）、`gemini_unavailable`・`gemini_bad_response`（502）、評価が足りないときは `not_enough_ratings`（409）です。
-仮説のために Gemini に送れるのは `services/gemini/payload.py` の許可リストにある項目だけです（[設計 §2.4](phase1-design.md)）。選曲に AI は使いません。
+仮説のために Gemini に送れるのは `services/gemini/payload.py` の許可リストにある項目と、立て直しのときの仮説の主張（`services/hypothesis/prompt.py` の `RevisionPayload`）だけです（[設計 §2.4](phase1-design.md)）。選曲に AI は使いません。
 
 ## コメントからのタグ案（Gemini）
 

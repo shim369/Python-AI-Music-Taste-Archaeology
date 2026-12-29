@@ -12,7 +12,7 @@ The user interface is in Japanese.
 - **Rate:** listen to tracks while adding a verdict, an optional 1–5 star rating, subjective tags and comments. Gemini can suggest tags from what you wrote (optional).
 - **Listen:** the home screen has one record a day with six automatically chosen tracks. Put the needle down to play them from the top.
 - **Explore:** browse a monthly jukebox of your listening preferences.
-- **Analyze:** see which tags go with the songs you like, and which artists you like most songs by.
+- **Analyze:** see which tags go with the songs you like, and which artists you like most songs by. Hypotheses that your ratings refute can be reworked with Gemini (optional).
 - **Next to listen:** An endless queue that works from zero ratings. It finds tracks outside your library by searching Spotify for artists you like, for guests on tracks you know and for artists you have not rated yet, and it adapts as you press the heart or skip. Your tags are stations, and Gemini can suggest more from your own tag names and rating totals.
 - **Playlists:** create Spotify playlists from selected star ratings, choose their visibility, and browse and play your playlists.
 - **Manage:** filter and edit the library, merge tags, export CSV and disconnect Spotify.
@@ -44,7 +44,7 @@ Tracks without a star rating or a Spotify link are excluded when creating a play
 |---|---|
 | `web/` | Next.js screens, including the turntable, jukebox, library, analysis and Spotify pages |
 | `backend/` | FastAPI routes, database, Spotify integration, login and analysis |
-| `docs/` | [Deployment guide](docs/deploy-vercel.md), [API reference](docs/api.md) and [initial design](docs/phase1-design.md) (in Japanese) |
+| `docs/` | [API reference](docs/api.md) and [initial design](docs/phase1-design.md) (in Japanese) |
 | `vercel.json` | Routes the web app and API on the same Vercel domain |
 
 ## Running locally
@@ -56,9 +56,8 @@ Start the API from the repository root:
 ```sh
 cd backend
 uv sync
-MUSIC_TASTE_LOGIN_USERNAME=shim \
-MUSIC_TASTE_LOGIN_PASSWORD_HASH="$(uv run music-taste hash-password)" \
-MUSIC_TASTE_COOKIE_SECURE=false \
+[ -f .env ] || cp .env.example .env
+uv run music-taste hash-password   # put the result and a username in .env before going on
 uv run uvicorn music_taste.api.main:app --port 8000
 ```
 
@@ -72,8 +71,9 @@ npm run dev
 
 Open <http://localhost:3000>. With the development server, `127.0.0.1:3000` can prevent controls such as the login button from working.
 The local SQLite database is stored in `backend/data/app.db`; tables are created on first run.
-Configure the app with environment variables or `backend/.env`; see [backend/.env.example](backend/.env.example).
+Configure the app with environment variables or `backend/.env`; only the login username and password hash are required. See [backend/.env.example](backend/.env.example) for the rest.
 Spotify is optional; its Client ID and redirect URI are configured there. Never commit your `.env` file.
+With the Vercel CLI, `vercel dev` in the root runs both services with the production routing.
 
 ## Tests
 
@@ -84,6 +84,88 @@ Run these commands from the repository root:
 (cd web && npm test && npm run typecheck && npm run build)
 ```
 
-## Deployment
+To test against Postgres as well, run the following. Without the variable the tests use SQLite and skip the Postgres-only ones.
+The tables of that database are dropped on every run, so never point it at production.
 
-See the [Vercel deployment guide](docs/deploy-vercel.md) for Postgres, Vercel and Spotify configuration.
+```sh
+docker compose up -d
+cd backend
+MUSIC_TASTE_TEST_POSTGRES_URL=postgresql://postgres:postgres@127.0.0.1:5432/music_test uv run pytest
+```
+
+## Deploying to Vercel
+
+The frontend (`web/`) and the API (`backend/`) live in one Vercel project. Vercel Services (beta) sends `/api/...` to FastAPI and everything else to Next.js on the same domain.
+
+| Item | Details |
+|---|---|
+| Configuration | `vercel.json` in the root: the `web` and `api` services, routing and function region |
+| API entry point | `app` in `backend/main.py`, run as a Python function for up to 60 seconds |
+| Region | Singapore (`sin1`). Keep it close to the database |
+| Python version and dependencies | `backend/.python-version`, `backend/pyproject.toml`, `backend/uv.lock` |
+| Migrations | `music-taste migrate --hosted` runs during the API build. Without a database it warns and skips them |
+| Database | Postgres. Vercel functions do not keep files, so SQLite cannot be used. Until a database is connected the API returns 503 and the login page says so |
+
+### 1. Create a Postgres database
+
+Connect Neon or another Postgres from Storage in the Vercel project; this sets `DATABASE_URL`. Any other Postgres works too if you set `DATABASE_URL` yourself.
+
+### 2. Create the secrets
+
+```sh
+cd backend
+uv sync
+openssl rand -base64 48            # MUSIC_TASTE_SECRET_KEY
+uv run music-taste hash-password   # MUSIC_TASTE_LOGIN_PASSWORD_HASH (asks for the password twice)
+```
+
+### 3. Create the Vercel project
+
+Import this repository with New Project. Leave the root directory and the framework preset as they are; `vercel.json` defines the `web` and `api` services.
+The first deployment runs before a database is connected, so its build log warns `skipped database migrations`.
+
+### 4. Set the environment variables
+
+Add them under Settings → Environment Variables. Every option is described in [backend/.env.example](backend/.env.example).
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | Postgres connection string, set by the Neon integration. `MUSIC_TASTE_DATABASE_URL` also works |
+| `MUSIC_TASTE_SECRET_KEY` | The random value from step 2. Encrypts the Spotify token; changing it means signing in to Spotify again |
+| `MUSIC_TASTE_LOGIN_USERNAME` | Your login name |
+| `MUSIC_TASTE_LOGIN_PASSWORD_HASH` | The hash from step 2, never the password itself |
+| `MUSIC_TASTE_SPOTIFY_CLIENT_ID` | Client ID of your Spotify app |
+| `MUSIC_TASTE_SPOTIFY_REDIRECT_URI` | `https://<your Vercel domain>/api/spotify/callback` |
+| `MUSIC_TASTE_GEMINI_API_KEY` (optional) | API key from [Google AI Studio](https://aistudio.google.com/). Used on the server only |
+| `MUSIC_TASTE_GEMINI_MODEL` (optional) | Gemini model name, for example `gemini-3.5-flash-lite` |
+
+Without the two Gemini variables, everything except tag suggestions and hypotheses works. On the free tier, Google uses what is sent to improve its products: your tag names, rating totals and, when you ask for tag suggestions, your comment.
+
+Preview deployments run migrations too. To keep them away from production data, set `DATABASE_URL` for Production only, or give previews their own database (a Neon branch, for example). With Production only, previews report that no database is connected.
+
+Then redeploy the latest deployment. The build log says `database is at the latest revision` once the migrations are done.
+
+### 5. Register the Spotify redirect URI
+
+In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), add the same URL as `MUSIC_TASTE_SPOTIFY_REDIRECT_URI` to the app's redirect URIs. For local use, also add `http://127.0.0.1:3000/api/spotify/callback`.
+
+### 6. Move local data (optional)
+
+```sh
+cd backend
+uv run music-taste copy-db --source sqlite:///data/app.db --target "<production DATABASE_URL>"
+```
+
+- Both databases must be on the latest migration, and the target must be empty.
+- Tracks, ratings, rating history, tags, analyses and hypotheses are copied. The Spotify token is not, so sign in again at `/spotify`.
+
+### 7. Check that it works
+
+Open the deployment, log in, and check that the home screen and library show your data and that the Spotify login at `/spotify` returns to the app.
+
+## How login works
+
+- There is a single user. `POST /api/auth/login` sets an HttpOnly, Secure, SameSite=Lax cookie.
+- The database stores only a hash of each session. Sessions end at logout, or after 14 days by default.
+- Five failures within 15 minutes block logins for a while.
+- Every API route except `/api/auth/...` and `/api/health` requires a login.

@@ -1193,6 +1193,21 @@ button:disabled {
   background: color-mix(in srgb, var(--red) 10%, transparent);
 }
 
+.hypothesis h3,
+.hypothesis p {
+  margin: 0 0 6px;
+}
+
+.hypothesis h3 {
+  font-family: var(--serif);
+  font-size: 18px;
+}
+
+.hypothesis s {
+  color: var(--mid);
+  text-decoration-color: var(--red);
+}
+
 /* Lists ---------------------------------------------------------------- */
 
 .filters {
