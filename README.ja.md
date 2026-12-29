@@ -12,6 +12,7 @@
 - **聴く:** ホームで「好き」と評価した Spotify の曲をランダムな順に再生する。再生中はレコードに針が落ちて盤が回る
 - **ふりかえる:** ターンテーブルの曲目と、月ごとの盤が並ぶジュークボックスで好みの移り変わりを見る
 - **分析する:** 好き率の内訳、月別、タグ、アーティスト、好みの変化を見る
+- **仮説を立てて選曲する:** Gemini が自分のタグと評価の集計から好みの仮説を立て、アプリが評価から当たり・はずれを計算する。仮説に合う評価待ちの曲を自動で選び、理由も出す。仮説のジャンルから新しい曲も探せる
 - **プレイリスト:** 複数の星評価と公開範囲を選んで Spotify に作成し、プレイリストを一覧・再生する
 - **管理する:** ライブラリの絞り込みと編集、タグの統合、CSV 出力、Spotify の連携解除
 
@@ -30,7 +31,7 @@
 | フロントエンド | Next.js、React、TypeScript、three.js（react-three-fiber）、GSAP |
 | バックエンド | Python 3.12 以上、FastAPI、SQLAlchemy、Alembic |
 | データベース | ローカルは SQLite、本番などでは Postgres |
-| 外部連携 | Spotify Web API、埋め込みプレーヤー |
+| 外部連携 | Spotify Web API、埋め込みプレーヤー、Gemini API（任意） |
 | ホスティング | Vercel の Next.js と Python API のサービス |
 | テスト | pytest、Ruff、mypy、Vitest、TypeScript、Next.js build |
 

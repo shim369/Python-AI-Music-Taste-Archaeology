@@ -50,6 +50,15 @@ uv run music-taste hash-password   # → MUSIC_TASTE_LOGIN_PASSWORD_HASH（パ�
 | `MUSIC_TASTE_SPOTIFY_CLIENT_ID` | Spotify アプリの Client ID |
 | `MUSIC_TASTE_SPOTIFY_REDIRECT_URI` | `https://<Vercel のドメイン>/api/spotify/callback` |
 
+仮説を立てる機能を使うときは、次の2つも入れます（なくても、ほかの機能とタグの傾向からの選曲は動きます）。
+
+| 変数 | 内容 |
+|---|---|
+| `MUSIC_TASTE_GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/) で作る API キー。サーバーだけで使い、画面には出ない |
+| `MUSIC_TASTE_GEMINI_MODEL` | モデル名。例: `gemini-3.8-flash`（2026年12月の料金ページでは無料枠あり） |
+
+無料枠では、送った内容（自分のタグの名前と評価の集計）が Google の製品の改善に使われます。
+
 プレビュー（PR ごとのデプロイ）でも API のビルドがマイグレーションを流します。
 本番の DB をプレビューで書き換えないよう、`DATABASE_URL` は Production だけに入れるか、プレビュー用に別の DB（Neon ならブランチ）を入れてください。
 Production だけに入れた場合、プレビューはマイグレーションを飛ばしてデプロイされ、画面には「データベースがまだつながっていません」と出ます。

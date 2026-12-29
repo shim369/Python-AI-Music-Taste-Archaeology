@@ -43,7 +43,7 @@ describe("Header menu", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(nav.querySelector('a[aria-current="page"]')?.textContent).toBe("Playlists");
     expect([...nav.querySelectorAll("a")].map((link) => link.textContent)).toEqual([
-      "Home", "Jukebox", "評価", "Library", "Tags", "Analysis", "Playlists", "Spotify",
+      "Home", "Jukebox", "評価", "仮説と選曲", "Library", "Tags", "Analysis", "Playlists", "Spotify",
     ]);
     nav.addEventListener("click", (event) => event.preventDefault(), { once: true });
     await act(async () => nav.querySelector<HTMLAnchorElement>('a[href="/playlists"]')!.click());

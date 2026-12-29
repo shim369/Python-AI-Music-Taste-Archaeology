@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
-from music_taste.api import analysis, auth, library, spotify
+from music_taste.api import analysis, auth, hypotheses, library, spotify
 from music_taste.api.errors import install_error_handlers
 
 
@@ -19,6 +19,7 @@ def create_app() -> FastAPI:
     # Each of these routers requires a signed-in session.
     app.include_router(library.router)
     app.include_router(analysis.router)
+    app.include_router(hypotheses.router)
     app.include_router(spotify.router)
 
     @app.get("/api/health", tags=["meta"])
