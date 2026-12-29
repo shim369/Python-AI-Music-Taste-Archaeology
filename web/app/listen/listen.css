@@ -152,14 +152,15 @@
     repeating-radial-gradient(circle, #1d1b19 0 2px, #2b2825 3px 4px);
 }
 
-.is-playing .disc i {
+.is-playing .disc i,
+.is-loading .disc i {
   animation: turn 1.8s linear infinite;
 }
 
-@keyframes turn {
-  to {
-    transform: rotate(1turn);
-  }
+/* While a station is being tuned in, the record of the empty sleeve is already turning. */
+.is-loading .disc {
+  transform: translateX(34%);
+  transition-delay: 0.25s;
 }
 
 @keyframes arrive {
@@ -384,7 +385,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sleeve,
-  .is-playing .disc i {
+  .is-playing .disc i,
+  .is-loading .disc i {
     animation: none;
   }
 

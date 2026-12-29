@@ -1,5 +1,6 @@
 "use client";
 
+import Loading from "@/components/Loading";
 import Page from "@/components/Page";
 import { api, type Finding, type TagRelationship } from "@/lib/api";
 import { FINDING_LABELS, SPOTIFY_ATTRIBUTION, VERDICT_LABELS } from "@/lib/labels";
@@ -8,10 +9,12 @@ import { useLoad } from "@/lib/useLoad";
 const FINDING_ORDER: Finding[] = ["higher", "lower", "no_practical_difference", "unclear", "insufficient_data"];
 const order = (t: TagRelationship) => FINDING_ORDER.indexOf(t.like_rate_comparison.finding);
 
+const LEAD = "評価した曲から、好みに合うタグとアーティストを見つけます。";
+
 export default function AnalysisPage() {
   const { data: r, error } = useLoad(api.analysis);
-  if (error) return <Page kicker="ANALYSIS" title="好みの分析"><p className="form-error" role="alert">{error}</p></Page>;
-  if (!r) return <Page kicker="ANALYSIS" title="好みの分析"><p className="status">読み込み中…</p></Page>;
+  if (error) return <Page kicker="ANALYSIS" title="好みの分析" lead={LEAD}><p className="form-error" role="alert">{error}</p></Page>;
+  if (!r) return <Page kicker="ANALYSIS" title="好みの分析" lead={LEAD}><Loading /></Page>;
 
   const dq = r.data_quality;
   const counts = (r.distribution.counts ?? []).filter((c) => c.verdict !== "unrated");
@@ -22,7 +25,7 @@ export default function AnalysisPage() {
     .filter((g) => g.liked > 0)
     .sort((a, b) => b.liked - a.liked);
   return (
-    <Page kicker="ANALYSIS" title="好みの分析" lead="評価した曲から、好みに合うタグとアーティストを見つけます。" footer={artists.length > 0 ? SPOTIFY_ATTRIBUTION : undefined}>
+    <Page kicker="ANALYSIS" title="好みの分析" lead={LEAD} footer={artists.length > 0 ? SPOTIFY_ATTRIBUTION : undefined}>
       <section className="figures">
         <Figure label="登録した曲" value={`${dq.n_tracks}曲`} />
         <Figure label="評価した曲" value={`${dq.n_rated}曲`} />

@@ -178,6 +178,7 @@ export default function MonthsPage() {
           {detail && month && `${monthLabel(month)}の曲目 ${detail.tracks.length}曲`}
         </h2>
         <p className="visually-hidden" role="status">
+          {!message && !detail && "読み込み中"}
           {playing && track !== null && `${detail?.tracks[track]?.track.title} を再生中`}
         </p>
         {message ? (

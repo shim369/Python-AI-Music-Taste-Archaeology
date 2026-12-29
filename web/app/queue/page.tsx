@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import Loading from "@/components/Loading";
 import Page from "@/components/Page";
 import SpotifyPlayer from "@/components/SpotifyPlayer";
 import TrackEditor, { TrackHeader } from "@/components/TrackEditor";
@@ -21,6 +22,7 @@ export default function QueuePage() {
   return (
     <Page kicker="RATING QUEUE" title="評価待ちの曲" lead="1曲ずつ評価とタグを付けます。タグは付けたものだけでなく、付けなかったものも「当てはまらない」として分析に使います。">
       {error && <p className="form-error" role="alert">{error}</p>}
+      {!error && (!queue.data || (next && !tags.data)) && <Loading />}
       {queue.data && (
         <p className="meta">
           評価待ち {queue.data.size}曲{skipped.length > 0 && `（このページで飛ばした ${skipped.length}曲を除く）`}

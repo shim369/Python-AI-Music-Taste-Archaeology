@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 
+import Loading from "@/components/Loading";
 import Page from "@/components/Page";
 import { api, type Playlist, type PlaylistCreated } from "@/lib/api";
 import { SPOTIFY_ATTRIBUTION } from "@/lib/labels";
@@ -13,6 +14,7 @@ export default function PlaylistsPage() {
   return (
     <Page kicker="SPOTIFY" title="プレイリスト" lead="星の評価からプレイリストを作り、Spotify のプレイリストを聴けます。" footer={SPOTIFY_ATTRIBUTION}>
       {status.error && <p className="form-error" role="alert">{status.error}</p>}
+      {!status.data && !status.error && <Loading />}
       {status.data && !status.data.playlist_ready && (
         <p className="panel">プレイリスト機能を使うには、<Link href="/spotify">Spotify の接続画面</Link>で接続または再連携してください。</p>
       )}
@@ -86,6 +88,7 @@ function PlaylistContent() {
             {offset > 0 && <button type="button" className="secondary" onClick={() => setOffset(Math.max(0, offset - 50))}>前へ戻る</button>}
           </div>
         )}
+        {!playlistPage && !playlists.error && <Loading />}
         {playlistPage && playlistPage.items.length === 0 && <p className="meta">プレイリストがありません。</p>}
         {playlistPage && (
           <>
