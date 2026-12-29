@@ -39,11 +39,6 @@ export const FINDING_LABELS: Record<Finding, string> = {
 // Policy: say that the metadata comes from Spotify and link back to it.
 export const SPOTIFY_ATTRIBUTION = "楽曲情報・ジャケット画像の提供元: Spotify";
 
-// Label colour of a month's record: red, or grey for a month without songs.
-export function labelColor(songs: number): string {
-  return songs > 0 ? "#d23a2c" : "#c9c2b6";
-}
-
 export function monthLabel(month: string): string {
   const [year, m] = month.split("-");
   return `${year}年${Number(m)}月`;

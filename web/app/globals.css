@@ -1309,86 +1309,422 @@ td.name {
 
 /* Jukebox --------------------------------------------------------------- */
 
-.jukebox-deck {
-  position: relative;
-  height: min(62vh, 620px);
-  min-height: 360px;
-  margin-top: 16px;
-}
-
-.month-tracks .count {
-  margin-left: 12px;
-  color: var(--sub);
-  font-size: 14px;
-  font-weight: 400;
-}
-
-.month-picker {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding: 8px 0 12px;
-  scroll-snap-type: x proximity;
-}
-
-.month {
+/* One cabinet seen from the front. --u is a hundredth of the drawing it was built from:
+   the cabinet is 12.2u wide, and on a computer all of it fits into the window. */
+.jukebox {
+  --u: clamp(62px, min((100vw - 48px) / 12.2, (100svh - 118px) / 8.08), 124px);
+  --lacquer: #efe4d1;
+  --lacquer-dark: #cbbca3;
+  --black: #211d1a;
+  min-height: calc(100vh - 84px);
+  min-height: calc(100svh - 84px);
   display: grid;
   justify-items: center;
-  gap: 2px;
-  flex: none;
-  min-width: 64px;
-  min-height: 64px;
-  padding: 6px;
-  border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent);
-  background: var(--paper);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 700;
-  scroll-snap-align: center;
+  overflow: hidden;
 }
 
-.month.on {
-  border-color: var(--ink);
-  outline: 2px solid var(--red);
+.cabinet {
+  position: relative;
+  width: calc(var(--u) * 12.2);
+  padding: calc(var(--u) * 0.54) calc(var(--u) * 0.95) 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.19);
+  border-radius: calc(var(--u) * 1.75) calc(var(--u) * 1.75) 0 0;
+  background: linear-gradient(100deg, #f6eddd, var(--lacquer) 30%, #e9dcc6);
+  box-shadow:
+    inset 0 4px 3px -1px #fffaf0,
+    inset 5px 0 5px -3px #fffaf0,
+    inset -10px 0 14px -8px rgb(120 95 60 / 35%),
+    0 0 0 1px rgb(120 95 60 / 18%),
+    calc(var(--u) * 0.7) calc(var(--u) * 1.5) calc(var(--u) * 0.5) calc(var(--u) * -0.1) rgb(90 70 40 / 20%);
 }
 
-.month .swatch {
-  width: 18px;
-  height: 18px;
+/* The red line inlaid along the edge. */
+.cabinet::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--u) * 0.3) calc(var(--u) * 0.3) 0;
+  border: calc(var(--u) * 0.08) solid var(--red);
+  border-bottom: 0;
+  border-radius: calc(var(--u) * 1.46) calc(var(--u) * 1.46) 0 0;
+  pointer-events: none;
+}
+
+.cabinet-window {
+  --corner: calc(var(--u) * 1.3);
+  position: relative;
+  height: calc(var(--u) * 2.98);
+  border-radius: var(--corner) var(--corner) calc(var(--u) * 0.22) calc(var(--u) * 0.22);
+  background: #2a100c;
+  box-shadow:
+    0 0 0 calc(var(--u) * 0.035) #8d8578,
+    0 0 0 calc(var(--u) * 0.1) #d9d2c5,
+    0 0 0 calc(var(--u) * 0.115) #8d8578,
+    0 calc(var(--u) * 0.1) 3px calc(var(--u) * 0.11) rgb(255 255 255 / 70%);
+}
+
+.cabinet-window > div,
+.cabinet-window canvas {
+  border-radius: inherit;
+}
+
+/* The pane of glass. */
+.cabinet-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(107deg, transparent 9%, rgb(255 255 255 / 9%) 9.2% 20%, transparent 20.2% 22.5%, rgb(255 255 255 / 6%) 22.7% 25%, transparent 25.2%);
+  box-shadow: inset 0 6px 14px rgb(0 0 0 / 45%);
+  pointer-events: none;
+}
+
+.flat-record {
+  position: absolute;
+  inset: 5% 0;
+  margin: auto;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
   border-radius: 50%;
-  border: 3px solid var(--ink);
+  background: radial-gradient(circle, var(--red) 0 33%, #100f0f 33.5%);
+  color: var(--paper);
+  font: 700 calc(var(--u) * 0.5) / 1 var(--serif);
 }
 
-.month .small {
-  color: var(--mid);
-  font-weight: 400;
+.cabinet-panel {
+  position: relative;
+  margin-top: calc(var(--u) * 0.11);
+  padding: calc(var(--u) * 0.2);
+  border-radius: calc(var(--u) * 0.22);
+  background: linear-gradient(#2b2623, var(--black));
+  box-shadow: 0 2px 1px #fffaf0, inset 0 2px 5px rgb(0 0 0 / 60%);
 }
 
-.tracklist {
-  list-style: none;
+.cabinet-panel > p {
+  display: grid;
+  place-items: center;
+  height: calc(var(--u) * 2.32);
+  margin: 0;
+  color: var(--paper);
+}
+
+.cards {
+  display: grid;
+  grid-template: repeat(4, calc(var(--u) * 0.51)) / repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: calc(var(--u) * 0.09) calc(var(--u) * 0.1);
   margin: 0;
   padding: 0;
-  max-width: 760px;
+  list-style: none;
+  perspective: 900px;
 }
 
-.tracklist li {
+.cards .vacant {
+  border-radius: 2px;
+  background: rgb(0 0 0 / 22%);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 55%), 0 1px 0 rgb(255 255 255 / 6%);
+}
+
+.card {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: baseline;
-  padding: 8px 0;
-  border-bottom: 1px dotted color-mix(in srgb, var(--ink) 35%, transparent);
+  grid-template-columns: calc(var(--u) * 0.45) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(var(--u) * 0.17);
+  height: 100%;
+  padding-right: calc(var(--u) * 0.17);
+  overflow: hidden;
+  border-radius: 2px;
+  background: #f7efe0;
+  box-shadow: 0 2px 3px rgb(0 0 0 / 55%), inset 0 -1px 0 rgb(120 95 60 / 30%);
+  color: var(--ink);
+  text-decoration: none;
+  transform-origin: 50% 0;
+  animation: card-drop 420ms cubic-bezier(0.2, 0.8, 0.3, 1.15) calc(120ms + var(--i) * 45ms) both;
 }
 
-.tracklist .no {
-  color: var(--mid);
-  font-weight: 700;
-  font-size: 13px;
+@keyframes card-drop {
+  from {
+    transform: rotateX(-96deg);
+  }
 }
 
-.tracklist .value {
+.card .no {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  background: var(--red);
+  color: var(--paper);
+  font-size: max(11px, calc(var(--u) * 0.18));
   font-weight: 700;
+}
+
+.card .name {
+  overflow: hidden;
+  font-family: var(--serif);
+  font-size: calc(var(--u) * 0.225);
+  font-weight: 700;
+  line-height: 1.3;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.card .name.long {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: max(11px, calc(var(--u) * 0.155));
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.card .artist {
+  max-width: calc(var(--u) * 1.5);
+  overflow: hidden;
+  color: var(--sub);
+  font-size: max(10px, calc(var(--u) * 0.115));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.card:hover,
+a.card:focus-visible {
+  background: var(--red);
+  color: var(--paper);
+}
+
+a.card:hover .no,
+a.card:focus-visible .no {
+  background: #f7efe0;
+  color: var(--red);
+}
+
+a.card:hover .artist,
+a.card:focus-visible .artist {
+  color: inherit;
+}
+
+/* Round steel buttons: the next eight songs, another year. */
+.step {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #f7f3ea, #b9b0a1);
+  box-shadow: 0 0 0 1px #8d8578, 0 3px 4px rgb(60 45 25 / 45%), inset 0 1px 1px #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.step:active {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 1px #8d8578, inset 0 1px 3px rgb(60 45 25 / 50%);
+}
+
+.step:disabled {
+  color: rgb(29 27 25 / 22%);
+  cursor: default;
+  opacity: 1;
+}
+
+.step svg {
+  width: 18px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.step.back svg {
+  transform: scaleX(-1);
+}
+
+.pager .step {
+  position: absolute;
+  top: calc(50% - 20px);
+  right: calc(var(--u) * -0.285 - 20px);
+}
+
+.pager .step.back {
+  right: auto;
+  left: calc(var(--u) * -0.285 - 20px);
+}
+
+.cabinet-keys {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: calc(var(--u) * 0.11);
+  margin: 0 calc(var(--u) * -0.05);
+  padding: calc(var(--u) * 0.12) calc(var(--u) * 0.12) calc(var(--u) * 0.16);
+  border-radius: calc(var(--u) * 0.18);
+  background: var(--black);
+  box-shadow: 0 2px 1px #fffaf0, inset 0 2px 6px #000;
+}
+
+.key {
+  --side: #bcae97;
+  height: calc(var(--u) * 0.94);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--u) * 0.09);
+  background: linear-gradient(#fbf5ea, #ece1cd);
+  box-shadow: inset 0 2px 1px #fff, inset 0 -2px 3px rgb(120 95 60 / 25%), 0 calc(var(--u) * 0.07) 0 var(--side), 0 calc(var(--u) * 0.12) 6px #000;
+  color: var(--ink);
+  cursor: pointer;
+  font: 700 max(17px, calc(var(--u) * 0.38)) / 1 var(--serif);
+  transition: transform 110ms ease-out, box-shadow 110ms ease-out;
+  touch-action: manipulation;
+}
+
+.key:hover:enabled {
+  background: linear-gradient(#fffdf7, #f5ecdb);
+}
+
+.key:disabled {
+  background: linear-gradient(#d5c9b5, #c9bca6);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 35%), 0 calc(var(--u) * 0.07) 0 #9a8d78, 0 calc(var(--u) * 0.12) 6px #000;
+  color: rgb(29 27 25 / 24%);
+  cursor: default;
+  opacity: 1;
+}
+
+.key:active:enabled,
+.key[aria-pressed="true"] {
+  transform: translateY(calc(var(--u) * 0.06));
+}
+
+/* The pressed key stays down and lights up. */
+.key[aria-pressed="true"],
+.key[aria-pressed="true"]:hover {
+  background: radial-gradient(circle at 50% 40%, #f2604c, var(--red));
+  box-shadow: inset 0 1px 2px rgb(255 200 180 / 80%), 0 calc(var(--u) * 0.015) 0 #7c1d13, 0 0 calc(var(--u) * 0.22) rgb(242 80 58 / 75%);
+  color: #fff6ea;
+}
+
+.cabinet-year {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  font: 700 calc(var(--u) * 0.26) / 1 var(--serif);
+  letter-spacing: 0.06em;
+}
+
+.cabinet-credit {
+  margin: 0 0 12px;
+  color: var(--sub);
+  font-size: 11px;
+  text-align: right;
+}
+
+/* With several years there is one row more to fit in. */
+.jukebox:has(.cabinet-year) {
+  --u: clamp(62px, min((100vw - 48px) / 12.2, (100svh - 170px) / 8.2), 124px);
+}
+
+.cabinet-year + .cabinet-credit {
+  margin-top: calc(var(--u) * -0.19 - 26px);
+}
+
+/* Phones and upright tablets: one column. */
+@media (max-width: 800px), (max-width: 1100px) and (orientation: portrait) {
+  .jukebox,
+  .jukebox:has(.cabinet-year) {
+    --u: calc((100vw - 16px) / 7);
+  }
+
+  .cabinet {
+    width: calc(100vw - 16px);
+    padding: calc(var(--u) * 0.5) calc(var(--u) * 0.5) 20px;
+    border-radius: calc(var(--u) * 1.3) calc(var(--u) * 1.3) 0 0;
+  }
+
+  .cabinet::before {
+    inset: calc(var(--u) * 0.18) calc(var(--u) * 0.18) 0;
+    border-radius: calc(var(--u) * 1.12) calc(var(--u) * 1.12) 0 0;
+  }
+
+  .cabinet-window {
+    height: calc(var(--u) * 3.3);
+    --corner: calc(3.3 / 2.98 * var(--u) * 1.3);
+  }
+
+  /* The keys stay next to the window; the list below may be long. */
+  .cabinet-keys {
+    order: 1;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: calc(6px + var(--u) * 0.08) 6px;
+    margin: 4px 0 0;
+    padding: 7px 7px calc(6px + var(--u) * 0.1);
+  }
+
+  .key {
+    height: clamp(46px, 7vw, 72px);
+  }
+
+  .cabinet-year {
+    order: 2;
+    font-size: 18px;
+  }
+
+  .cabinet-panel {
+    order: 3;
+    margin-top: 0;
+    padding: 8px;
+  }
+
+  .cards {
+    grid-template: none / minmax(0, 1fr);
+    grid-auto-rows: clamp(44px, 6vw, 60px);
+    grid-auto-flow: row;
+    gap: 5px;
+  }
+
+  /* Empty places are only kept while they fill the cabinet. */
+  .cards .vacant:nth-child(n + 5) {
+    display: none;
+  }
+
+  .card {
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding-right: 10px;
+  }
+
+  .card .name {
+    font-size: clamp(16px, 2.4vw, 22px);
+  }
+
+  .card .name.long {
+    font-size: clamp(12px, 1.8vw, 16px);
+  }
+
+  .card .artist {
+    max-width: 24vw;
+  }
+
+  .pager {
+    display: flex;
+    justify-content: center;
+    gap: 28px;
+    padding: 12px 0 6px;
+  }
+
+  .pager .step,
+  .pager .step.back {
+    position: static;
+  }
+
+  .cabinet-credit,
+  .cabinet-year + .cabinet-credit {
+    order: 4;
+    margin: 0;
+  }
 }
 
 @media (max-width: 700px) {
@@ -1410,6 +1746,8 @@ td.name {
     scroll-behavior: auto !important;
   }
 
+  .card,
+  .key,
   .turntable-home *,
   .turntable-home *::before,
   .turntable-home *::after {

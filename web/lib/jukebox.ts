@@ -1,57 +1,85 @@
-// Layout and choreography of the jukebox: one record per month in a rack. The chosen one is
-// lifted out, carried along the beam and laid on the player; then the needle comes down.
+// What stands where in the jukebox: twelve month keys for one year, and that year's records
+// side by side behind the glass. The chosen record faces the viewer in the middle; the others
+// stand edge-on to its left (earlier months) and right (later months). Changing the month
+// flips through the records in between, so they never cross each other.
 
-export const RACK_SPACING = 0.95;
-export const WINDOW = 12; // records shown in the rack at once
-const PLACES = 4; // the rack is never shorter than this, however few months there are
-const RACK_RIGHT = 2.5; // the last place, always next to the player
-export const PLATTER = { x: 6.2, y: 0.57, z: 0.6 };
-export const HIGH = 4.5; // clear of the records that stay in the rack
+export interface MonthSongs {
+  month: string; // YYYY-MM
+  track_ids: number[];
+}
 
-// Seconds after a month is chosen.
-export const LIFT_AT = 0.4; // until then the needle leaves the record before
-export const CARRY_AT = 1.5;
-export const LOWER_AT = 2.4;
-export const NEEDLE_AT = 3.3;
+const yearOf = (month: string) => month.slice(0, 4);
+export const monthNumber = (month: string) => Number(month.slice(5));
+
+export function withSongs<T extends MonthSongs>(months: T[]): T[] {
+  return months.filter((m) => m.track_ids.length > 0);
+}
+
+export function yearsOf(months: MonthSongs[]): string[] {
+  return [...new Set(withSongs(months).map((m) => yearOf(m.month)))].sort();
+}
+
+export function recordsOf<T extends MonthSongs>(months: T[], year: string): T[] {
+  return withSongs(months).filter((m) => yearOf(m.month) === year);
+}
+
+// Turning to another year keeps the month where it has a record, or takes the year's last one.
+export function monthInYear(months: MonthSongs[], year: string, month: string): string | null {
+  const records = recordsOf(months, year);
+  return (records.find((m) => m.month.slice(5) === month.slice(5)) ?? records.at(-1))?.month ?? null;
+}
+
+// Title cards ---------------------------------------------------------------
+
+export const CARDS = 8;
+export const pageCount = (songs: number) => Math.max(1, Math.ceil(songs / CARDS));
+
+// Long names get smaller type on two lines. Kanji and kana are twice as wide as latin letters.
+export function isLong(title: string): boolean {
+  return [...title].reduce((width, c) => width + (c.charCodeAt(0) > 0xff ? 2 : 1), 0) > 24;
+}
+
+// Behind the glass ----------------------------------------------------------
+
+export const RADIUS = 1.3;
+export const WINDOW_HEIGHT = 2.98;
+const SLOT_GAP = 0.55;
+const EDGE = 0.62; // between the last record and the side of the window
+const YAW = 1.17; // how far a waiting record is turned away
+const FRONT = -0.4;
+const BACK = -1.05;
 
 export interface Pose {
   x: number;
-  y: number;
   z: number;
-  // 0 = standing in the rack (facing sideways), 1 = facing the viewer, 2 = lying flat.
-  face: number;
+  yaw: number;
 }
 
-// Which months are in the rack: a window of WINDOW months that contains `selected`.
-export function rackWindow(count: number, selected: number): { start: number; end: number } {
-  if (count <= WINDOW) return { start: 0, end: count };
-  const start = Math.min(Math.max(0, selected - Math.floor(WINDOW / 2)), count - WINDOW);
-  return { start, end: start + WINDOW };
+export interface Rack {
+  first: number; // x of the first waiting record on either side
+  gap: number;
 }
 
-export const rackPlaces = (slots: number) => Math.max(PLACES, slots);
-
-export function rackX(slot: number, slots: number): number {
-  return RACK_RIGHT - (rackPlaces(slots) - 1 - slot) * RACK_SPACING;
+export function rackFor(halfWidth: number, records: number): Rack {
+  const first = Math.min(2.08, Math.max(1.5, halfWidth * 0.41));
+  return { first, gap: Math.min(SLOT_GAP, Math.max(0.05, halfWidth - EDGE - first) / Math.max(1, records - 2)) };
 }
 
-export const rackPose = (slot: number, slots: number): Pose => ({ x: rackX(slot, slots), y: 1.65, z: 0, face: 0 });
-
-// Where a record heads for, `at` seconds after the choice. It depends on where the record is
-// now, so that it only turns above the rack and never cuts through its neighbours.
-export function targetFor(now: Pose, slot: number, slots: number, chosen: boolean, at: number): Pose {
-  const home = rackPose(slot, slots);
-  if (at < LIFT_AT) return now.face > 1.5 ? { ...PLATTER, face: 2 } : home;
-  if (!chosen) {
-    if (Math.abs(now.x - home.x) > 0.1) return { x: now.y > 3 ? home.x : now.x, y: HIGH, z: -0.9, face: 1 };
-    return now.face > 0.15 ? { ...home, y: HIGH } : home;
-  }
-  if (at < CARRY_AT) return { x: now.y > 3 ? home.x : now.x, y: HIGH, z: PLATTER.z, face: now.y > 3 ? 1 : now.face };
-  if (at < LOWER_AT) return { x: PLATTER.x, y: HIGH, z: PLATTER.z, face: 1 };
-  return { ...PLATTER, face: 2 };
+// `offset` counts records from the middle and may lie between two places.
+export function poseAt(offset: number, { first, gap }: Rack): Pose {
+  const side = Math.sign(offset);
+  const away = Math.abs(offset);
+  if (away >= 1) return { x: side * (first + (away - 1) * gap), z: BACK, yaw: -side * YAW };
+  // Turning runs ahead of moving, so the leaving and the coming record pass without touching.
+  return { x: side * first * away, z: FRONT + (BACK - FRONT) * away, yaw: -side * YAW * Math.sin((Math.min(1, away * 1.4) * Math.PI) / 2) };
 }
 
-// Exponential approach, frame-rate independent.
-export function approach(current: number, target: number, dt: number, speed = 6): number {
-  return target + (current - target) * Math.exp(-speed * dt);
+// Seconds to flip from one record to another; far months take longer, but not endlessly.
+export const travelTime = (from: number, to: number) => (from === to ? 0 : Math.min(2.4, 0.95 + 0.17 * Math.abs(to - from)));
+
+export function travel(from: number, to: number, at: number): number {
+  const time = travelTime(from, to);
+  if (at >= time) return to;
+  const t = Math.max(0, at / time);
+  return from + (to - from) * (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
 }

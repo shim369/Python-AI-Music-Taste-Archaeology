@@ -1,83 +1,80 @@
 import { describe, expect, it } from "vitest";
 
-import { labelColor } from "./labels";
-import { approach, CARRY_AT, HIGH, LIFT_AT, NEEDLE_AT, PLATTER, type Pose, rackPose, rackWindow, rackX, targetFor, WINDOW } from "./jukebox";
+import { CARDS, isLong, monthInYear, pageCount, poseAt, rackFor, RADIUS, recordsOf, travel, travelTime, yearsOf } from "./jukebox";
 
-describe("rackWindow", () => {
-  it("shows every month when they fit", () => {
-    expect(rackWindow(5, 4)).toEqual({ start: 0, end: 5 });
+const m = (month: string, songs: number) => ({ month, track_ids: Array.from({ length: songs }, (_, i) => i) });
+const months = [m("2025-03", 2), m("2025-04", 0), m("2025-11", 5), m("2026-01", 0), m("2026-03", 1), m("2026-12", 9), m("2027-01", 0)];
+
+describe("years and records", () => {
+  it("only counts months with songs", () => {
+    expect(yearsOf(months)).toEqual(["2025", "2026"]);
+    expect(recordsOf(months, "2025").map((x) => x.month)).toEqual(["2025-03", "2025-11"]);
   });
 
-  it("slides to keep the selected month in view", () => {
-    expect(rackWindow(30, 0)).toEqual({ start: 0, end: WINDOW });
-    expect(rackWindow(30, 29)).toEqual({ start: 30 - WINDOW, end: 30 });
-    const w = rackWindow(30, 15);
-    expect(15).toBeGreaterThanOrEqual(w.start);
-    expect(15).toBeLessThan(w.end);
-  });
-});
-
-// Lets a record follow its targets for a while, at 60 frames a second.
-function follow(from: Pose, slot: number, slots: number, chosen: boolean, seconds: number, seen: (pose: Pose, at: number) => void = () => {}): Pose {
-  const pose = { ...from };
-  for (let at = 0; at < seconds; at += 1 / 60) {
-    const target = targetFor(pose, slot, slots, chosen, at);
-    for (const key of ["x", "y", "z", "face"] as const) pose[key] = approach(pose[key], target[key], 1 / 60);
-    seen({ ...pose }, at);
-  }
-  return pose;
-}
-
-describe("rackX", () => {
-  it("keeps the rack beside the player however many months there are", () => {
-    for (const slots of [4, 6, 12]) expect(rackX(slots - 1, slots)).toBeCloseTo(rackX(3, 4));
-    expect(rackX(0, 1)).toBe(rackX(0, 4)); // a single month stands at the start of the rack
-    expect(rackX(11, 12) + 1.35).toBeLessThan(PLATTER.x - 1.35);
+  it("keeps the month in another year, or takes its last record", () => {
+    expect(monthInYear(months, "2025", "2026-03")).toBe("2025-03");
+    expect(monthInYear(months, "2025", "2026-12")).toBe("2025-11");
+    expect(monthInYear(months, "2027", "2026-12")).toBeNull();
   });
 });
 
-describe("targetFor", () => {
-  it.each([1, 6, 12])("lifts the chosen of %i records, carries it over and lays it on the player before the needle", (slots) => {
-    const slot = slots - 1;
-    let top = 0;
-    const end = follow(rackPose(slot, slots), slot, slots, true, NEEDLE_AT, (pose, at) => {
-      top = Math.max(top, pose.y);
-      if (at < LIFT_AT) expect(pose.y).toBeCloseTo(1.65);
-      if (pose.y < 2.9 && at < CARRY_AT) expect(pose.face).toBeLessThan(0.05); // still between its neighbours
-    });
-    expect(top).toBeGreaterThan(HIGH - 0.1);
-    for (const key of ["x", "y", "z"] as const) expect(Math.abs(end[key] - PLATTER[key])).toBeLessThan(0.05);
-    expect(end.face).toBeGreaterThan(1.98);
+describe("cards", () => {
+  it("fills whole pages", () => {
+    expect([0, 1, CARDS, CARDS + 1, 19].map(pageCount)).toEqual([1, 1, 1, 2, 3]);
   });
 
-  it("brings the record before back to its own place", () => {
-    const end = follow({ ...PLATTER, face: 2 }, 1, 6, false, 4, (pose, at) => {
-      if (at < LIFT_AT) expect(pose.face).toBe(2); // waits for the needle to leave
-    });
-    const home = rackPose(1, 6);
-    for (const key of ["x", "y", "z", "face"] as const) expect(Math.abs(end[key] - home[key])).toBeLessThan(0.05);
-  });
-
-  it("plays the same month again from the start, also when it is the only one", () => {
-    let high = 0;
-    const end = follow({ ...PLATTER, face: 2 }, 0, 1, true, NEEDLE_AT, (pose) => void (high = Math.max(high, pose.y)));
-    expect(high).toBeGreaterThan(HIGH - 0.2);
-    expect(end.face).toBeGreaterThan(1.98);
+  it("measures names by their width", () => {
+    expect(isLong("Paper Lanterns")).toBe(false);
+    expect(isLong("とても長い曲名のサンプルの歌")).toBe(true);
   });
 });
 
-describe("approach", () => {
-  it("moves towards the target without overshooting", () => {
-    const v = approach(0, 1, 0.1);
-    expect(v).toBeGreaterThan(0);
-    expect(v).toBeLessThan(1);
-    expect(approach(0, 1, 10)).toBeCloseTo(1, 5);
+describe("travel", () => {
+  it("starts and ends exactly on the records, and takes longer for far ones", () => {
+    expect(travel(-1, 5, 0)).toBe(-1);
+    expect(travel(-1, 5, travelTime(-1, 5))).toBe(5);
+    expect(travel(-1, 5, Infinity)).toBe(5);
+    expect(travelTime(0, 1)).toBeGreaterThan(0.8); // long enough to be seen
+    expect(travelTime(0, 5)).toBeGreaterThan(travelTime(0, 1));
+    expect(travelTime(0, 11)).toBeLessThan(2.5);
+  });
+
+  it("never turns back on the way", () => {
+    let last = 4;
+    for (let at = 0; at < 2.4; at += 1 / 60) {
+      const now = travel(4, 1, at);
+      expect(now).toBeLessThanOrEqual(last);
+      last = now;
+    }
   });
 });
 
-describe("labelColor", () => {
-  it("is red for every month with songs, grey without", () => {
-    expect(labelColor(1)).toBe(labelColor(30));
-    expect(labelColor(0)).not.toBe(labelColor(1));
+// The part of the floor a record takes up, seen from above.
+const ends = (offset: number, rack: ReturnType<typeof rackFor>) => {
+  const { x, z, yaw } = poseAt(offset, rack);
+  const [dx, dz] = [Math.cos(yaw) * RADIUS, -Math.sin(yaw) * RADIUS];
+  return [{ x: x - dx, z: z - dz }, { x: x + dx, z: z + dz }];
+};
+const side = (p: { x: number; z: number }, [a, b]: { x: number; z: number }[]) => Math.sign((b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x));
+const cross = (p: { x: number; z: number }[], q: { x: number; z: number }[]) => side(p[0], q) !== side(p[1], q) && side(q[0], p) !== side(q[1], p);
+
+describe("poseAt", () => {
+  it.each([
+    ["computer", 5.15, 6],
+    ["computer, twelve months", 5.15, 12],
+    ["phone", 2.7, 12],
+  ])("%s: records stay inside the window and never cut through each other", (_, halfWidth, count) => {
+    const rack = rackFor(halfWidth, count);
+    expect(poseAt(count - 1, rack).x).toBeLessThanOrEqual(halfWidth - 0.6);
+    for (let now = 0; now <= count - 1; now += 0.02)
+      for (let i = 0; i + 1 < count; i++) expect(cross(ends(i - now, rack), ends(i + 1 - now, rack)), `${i} at ${now}`).toBe(false);
+  });
+
+  it("faces the viewer in the middle and stands edge-on beside it", () => {
+    const rack = rackFor(5.15, 6);
+    expect(poseAt(0, rack).x).toBeCloseTo(0);
+    expect(poseAt(0, rack).yaw).toBeCloseTo(0);
+    expect(poseAt(-1, rack).yaw).toBeGreaterThan(1);
+    expect(poseAt(1, rack).x).toBe(-poseAt(-1, rack).x);
   });
 });
