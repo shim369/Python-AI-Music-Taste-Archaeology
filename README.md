@@ -181,3 +181,7 @@ Open the deployment, log in, and check that the home screen and library show you
 - The database stores only a hash of each session. Sessions end at logout, or after 14 days by default.
 - Five failures within 15 minutes block logins for a while.
 - Every API route except `/api/auth/...` and `/api/health` requires a login.
+
+## License
+
+[MIT License](LICENSE)
