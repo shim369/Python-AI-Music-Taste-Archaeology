@@ -310,7 +310,6 @@ export const api = {
   login: (username: string, password: string) => request<void>("/api/auth/login", json("POST", { username, password })),
   logout: () => request<void>("/api/auth/logout", { method: "POST" }),
   daily: () => request<DailyRecord>("/api/daily"),
-  answerDaily: (id: number, verdict: Verdict) => request<DailySong>(`/api/daily/${id}`, json("PUT", { verdict })),
 
   analysis: () => request<TasteReport>("/api/analysis"),
   months: () => request<MonthlyTaste[]>("/api/months"),

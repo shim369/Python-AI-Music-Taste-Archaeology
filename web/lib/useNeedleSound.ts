@@ -20,8 +20,9 @@ const FALSE_START_MS = 1500; // a player that stops this soon was stopped by the
 
 interface Options {
   uris: string[]; // the Spotify song of each record track
-  index: number; // track under the needle, -1 = needle up
-  onStartedElsewhere: (index: number) => void; // someone pressed play inside the Spotify player
+  index: number; // the record track whose turn it is
+  down: boolean; // the arm has brought the needle to the record
+  onStartedElsewhere: () => void; // play was pressed inside the Spotify player while the arm was away
   onEnded: (index: number) => void; // the song on this track played to its end
 }
 
@@ -41,7 +42,7 @@ export interface NeedleSound {
 
 const activated = () => navigator.userActivation?.hasBeenActive ?? false;
 
-export function useNeedleSound({ uris, index, onStartedElsewhere, onEnded }: Options): NeedleSound {
+export function useNeedleSound({ uris, index, down, onStartedElsewhere, onEnded }: Options): NeedleSound {
   const slot = useRef<HTMLDivElement>(null);
   const controller = useRef<SpotifyController | null>(null);
   const position = useRef(0);
@@ -64,36 +65,35 @@ export function useNeedleSound({ uris, index, onStartedElsewhere, onEnded }: Opt
     };
   }, []);
 
-  // A pause belongs to one landing of the needle: moving to another track plays again.
-  const [liftedAt, setLiftedAt] = useState<number | null>(null);
-  const lifted = index >= 0 && liftedAt === index;
-  useEffect(() => {
-    setLiftedAt((at) => (at === index ? at : null));
-    position.current = 0;
-  }, [index]);
+  // A pause belongs to one landing of the needle: put down again, it plays on from there.
+  const [paused, setPaused] = useState(false);
+  const lifted = down && paused;
+  useEffect(() => setPaused(false), [index, down]);
+  useEffect(() => void (position.current = 0), [index]);
 
-  const uri = uris[Math.max(0, index)] ?? null;
-  const wanted = index >= 0 && !lifted && uri !== null;
+  const uri = uris[index] ?? null;
+  const wanted = down && !paused && uri !== null;
 
   // What the player events are compared with.
-  const loaded = useRef({ uri: "", track: 0 });
-  const now = useRef({ playing: false, starting: false, startedAt: 0, commandAt: 0, wanted, uri, index, onStartedElsewhere, onEnded });
+  const loaded = useRef("");
+  const now = useRef({ playing: false, starting: false, startedAt: 0, commandAt: 0, wanted, uri, index, down, onStartedElsewhere, onEnded });
   now.current.wanted = wanted;
   now.current.uri = uri;
   now.current.index = index;
+  now.current.down = down;
   now.current.onStartedElsewhere = onStartedElsewhere;
   now.current.onEnded = onEnded;
   const watchdog = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const start = useCallback((next: string, track: number, afterTap: boolean) => {
+  const start = useCallback((next: string, afterTap: boolean) => {
     const player = controller.current;
     if (!player) return;
-    if (loaded.current.uri !== next) {
+    if (loaded.current !== next) {
       player.loadUri(next);
       position.current = 0;
       remaining.current = Infinity;
     }
-    loaded.current = { uri: next, track };
+    loaded.current = next;
     now.current.starting = true;
     now.current.commandAt = performance.now();
     player.resume();
@@ -123,7 +123,7 @@ export function useNeedleSound({ uris, index, onStartedElsewhere, onEnded }: Opt
       const state = now.current;
       const time = performance.now();
       const nearEnd = remaining.current < END_MS || (!!data.duration && data.duration - (data.position ?? 0) < END_MS);
-      const left = loaded.current.uri !== state.uri; // still the song the needle has just left
+      const left = loaded.current !== state.uri; // still the song the needle has just left
       if (data.duration && !left) {
         position.current = Math.min(1, (data.position ?? 0) / data.duration);
         remaining.current = data.duration - (data.position ?? 0);
@@ -144,15 +144,15 @@ export function useNeedleSound({ uris, index, onStartedElsewhere, onEnded }: Opt
         setStuck(false);
         // Play pressed inside the Spotify player while the needle was up or paused.
         if (!state.wanted && time - state.commandAt > FALSE_START_MS) {
-          setLiftedAt(null);
-          if (state.index < 0) state.onStartedElsewhere(loaded.current.track);
+          setPaused(false);
+          if (!state.down) state.onStartedElsewhere();
         }
       } else if (wasPlaying && state.wanted && !state.starting && !left) {
         if (!activated() && time - state.startedAt < FALSE_START_MS) setSilent(true);
         else {
-          setLiftedAt(state.index);
+          setPaused(true);
           if (!nearEnd) return; // paused inside the player
-          loaded.current.uri = ""; // played again, it starts over
+          loaded.current = ""; // played again, it starts over
           state.onEnded(state.index);
         }
       }
@@ -164,7 +164,7 @@ export function useNeedleSound({ uris, index, onStartedElsewhere, onEnded }: Opt
         api.createController(element, { uri: first, width: "100%", height: 80 }, (created) => {
           if (!alive) return created.destroy();
           controller.current = created;
-          loaded.current.uri = first;
+          loaded.current = first;
           created.addListener("playback_update", onUpdate);
           setReady(true);
         });
@@ -194,8 +194,8 @@ export function useNeedleSound({ uris, index, onStartedElsewhere, onEnded }: Opt
       }
       return;
     }
-    if (now.current.playing && loaded.current.uri === uri) return;
-    const timer = setTimeout(() => start(uri, now.current.index, false), SETTLE_MS);
+    if (now.current.playing && loaded.current === uri) return;
+    const timer = setTimeout(() => start(uri, false), SETTLE_MS);
     return () => clearTimeout(timer);
   }, [ready, wanted, uri, start]);
 
@@ -204,7 +204,7 @@ export function useNeedleSound({ uris, index, onStartedElsewhere, onEnded }: Opt
     if (!silent || !uri) return;
     const release = (event: Event) => {
       if (event instanceof KeyboardEvent && event.key === "Escape") return;
-      start(uri, now.current.index, true);
+      start(uri, true);
     };
     window.addEventListener("pointerup", release);
     window.addEventListener("keydown", release);
@@ -224,7 +224,7 @@ export function useNeedleSound({ uris, index, onStartedElsewhere, onEnded }: Opt
     stuck,
     lifted,
     position,
-    pause: useCallback(() => setLiftedAt(now.current.index), []),
-    resume: useCallback(() => setLiftedAt(null), []),
+    pause: useCallback(() => setPaused(true), []),
+    resume: useCallback(() => setPaused(false), []),
   };
 }

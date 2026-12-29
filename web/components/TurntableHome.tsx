@@ -4,99 +4,128 @@ import gsap from "gsap";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { api, type Verdict } from "@/lib/api";
 import { deckAt, grooveOf } from "@/lib/deck";
 import { bandAt } from "@/lib/geometry";
-import { VERDICT_LABELS } from "@/lib/labels";
 import type { Track } from "@/lib/songs";
-import { useAction, usePrefersReducedMotion, useWebGL } from "@/lib/useLoad";
+import { usePrefersReducedMotion, useWebGL } from "@/lib/useLoad";
 import { useNeedleSound } from "@/lib/useNeedleSound";
 import type { TurntableMotion } from "./Turntable";
 
 const Turntable = dynamic(() => import("./Turntable"), { ssr: false });
 
-const LANDING_S = 2.4; // from the rest to the first groove
+const SCROLL_VH = 80; // the way down for the needle: less than a page, so one Page Down is enough
+const LANDS_AT = 0.9; // of that way; the rest keeps the needle from lifting at the slightest touch
+const FOLLOW_S = 0.7; // the arm follows the scroll with a little inertia
 const MOVE_S = 0.7; // from one song to another
 
-const CHOICES: Verdict[] = ["like", "neutral", "dislike"];
+const WAITING = "評価待ち"; // the label of a song without a reason of its own
 
 export default function TurntableHome({ day, tracks }: { day: string; tracks: Track[] }) {
   const section = useRef<HTMLElement>(null);
   const count = tracks.length;
   const uris = useMemo(() => tracks.map((t) => t.uri), [tracks]);
-  // The verdict given on this record, per track; null while the song waits for one.
-  const [verdicts, setVerdicts] = useState<(Verdict | null)[]>(() => tracks.map((t) => (t.answered ? t.track.verdict : null)));
-  const done = !verdicts.includes(null);
-  const saving = useAction();
-  const needle = useRef({ landing: 0, groove: grooveOf(0, count) });
+  const arm = useRef({ landing: 0 }); // 0 = on its rest, 1 = needle on the record
+  const needle = useRef({ groove: grooveOf(0, count), hop: 0 });
   const motion = useRef<TurntableMotion>({ deck: deckAt(0, 0), song: 0 });
-  const [active, setActive] = useState(-1); // the song under the needle, -1 = arm on its rest
+  const [down, setDown] = useState(false);
+  const [track, setTrack] = useState(0); // the song whose turn it is
   const webgl = useWebGL();
   const reduced = usePrefersReducedMotion();
 
-  // Puts the needle on a song: down from the rest the first time, across the record after that.
-  const select = useCallback(
+  const draw = useCallback(() => {
+    const { landing } = arm.current;
+    const deck = deckAt(Math.min(1, landing), needle.current.groove);
+    deck.lift = Math.max(deck.lift, needle.current.hop);
+    motion.current.deck = deck;
+    setDown(landing >= 1);
+  }, []);
+
+  // Scrolling brings the needle down and takes it up again. It never changes the song.
+  useEffect(() => {
+    const element = section.current;
+    const at = arm.current;
+    if (!element) return;
+    const follow = () => {
+      const way = element.offsetHeight - window.innerHeight;
+      const landing = way > 0 ? Math.min(1.05, Math.max(0, (window.scrollY - element.offsetTop) / way) / LANDS_AT) : 0;
+      gsap.killTweensOf(at);
+      if (!reduced) return void gsap.to(at, { landing, duration: FOLLOW_S, ease: "power3.out", onUpdate: draw });
+      at.landing = landing < 1 ? 0 : 1;
+      draw();
+    };
+    window.addEventListener("scroll", follow, { passive: true });
+    window.addEventListener("resize", follow);
+    follow();
+    return () => {
+      window.removeEventListener("scroll", follow);
+      window.removeEventListener("resize", follow);
+      gsap.killTweensOf(at);
+    };
+  }, [reduced, draw]);
+
+  // A visit starts with the arm on its rest, also after a reload further down.
+  useEffect(() => {
+    const before = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    window.scrollTo(0, 0);
+    return () => void (history.scrollRestoration = before);
+  }, []);
+
+  // The buttons bring the needle down the same way: by scrolling.
+  const land = useCallback(() => {
+    const element = section.current;
+    if (element) window.scrollTo({ top: element.offsetTop + element.offsetHeight - window.innerHeight, behavior: reduced ? "instant" : "smooth" });
+  }, [reduced]);
+
+  // Takes the needle over to another song: up, across, down.
+  const move = useCallback(
     (index: number) => {
       const at = needle.current;
       const groove = grooveOf(index, count);
-      const down = at.landing === 1;
       gsap.killTweensOf(at);
       motion.current.song = 0;
+      setTrack(index);
       // In a background tab nothing animates, but the record should play on.
       if (reduced || document.hidden) {
-        Object.assign(at, { landing: 1, groove });
-        motion.current.deck = deckAt(1, groove);
-        return setActive(index);
+        Object.assign(at, { groove, hop: 0 });
+        return draw();
       }
-      if (down) setActive(index);
       gsap.to(at, {
-        landing: 1,
         groove,
-        duration: down ? MOVE_S : LANDING_S * (1 - at.landing),
-        ease: down ? "power2.inOut" : "none",
+        duration: MOVE_S,
+        ease: "power2.inOut",
         onUpdate() {
-          const deck = deckAt(at.landing, at.groove);
-          if (down) deck.lift = Math.sin(this.progress() * Math.PI) * 0.5; // up, across, down
-          motion.current.deck = deck;
+          at.hop = Math.sin(this.progress() * Math.PI) * 0.5;
+          draw();
         },
-        onComplete: () => setActive(index),
       });
     },
-    [count, reduced],
+    [count, reduced, draw],
   );
   useEffect(() => {
     const at = needle.current;
     return () => gsap.killTweensOf(at);
   }, []);
 
-  // The record starts by itself with the song at the top of the list, once the player is on
-  // screen, unless something was chosen before that.
-  const begin = useCallback(() => {
-    if (needle.current.landing === 0) select(0);
-  }, [select]);
-  useEffect(() => {
-    if (!webgl) begin();
-  }, [webgl, begin]);
+  const select = useCallback(
+    (index: number) => {
+      move(index);
+      if (!down) land();
+    },
+    [move, land, down],
+  );
 
   // A song played to its end is followed by the next one; the needle stays up after the last.
   const sound = useNeedleSound({
     uris,
-    index: active,
-    onStartedElsewhere: select,
+    index: track,
+    down,
+    onStartedElsewhere: land,
     onEnded: (index) => {
-      if (index + 1 < count) select(index + 1);
+      if (index + 1 < count) move(index + 1);
     },
   });
   const { playing, silent, held, stuck, lifted, position } = sound;
-
-  // One tap rates the song under the needle; the song plays on.
-  async function rate(verdict: Verdict) {
-    const index = active;
-    const before = verdicts[index];
-    const put = (value: Verdict | null) => setVerdicts((all) => all.map((v, i) => (i === index ? value : v)));
-    put(verdict);
-    if (!(await saving.run(() => api.answerDaily(tracks[index].track.id, verdict)))) put(before);
-  }
 
   // The song's own progress moves the needle within its track and fills the line under it.
   useEffect(() => {
@@ -113,31 +142,24 @@ export default function TurntableHome({ day, tracks }: { day: string; tracks: Tr
 
   // One control, three gestures: the round button, the tonearm and the grooves.
   function toggle() {
-    if (active < 0) select(0);
+    if (!down) land();
     else if (lifted) sound.resume();
     else if (!silent) sound.pause(); // while silent, the tap itself lets the sound through
   }
   function onRecord(radius: number) {
-    if (active < 0) return toggle();
     const target = bandAt(radius, count);
-    if (target === active) toggle();
-    else select(target);
+    if (!down || target === track) toggle();
+    else move(target);
   }
 
-  const current = active >= 0 ? tracks[active] : null;
-  const down = active >= 0 && !lifted;
-  const stateClass = [playing && "is-playing", silent && "is-waiting", stuck && "is-stuck"].filter(Boolean).join(" ");
+  const current = tracks[track];
+  const stateClass = [playing && "is-playing", silent && "is-waiting", stuck && "is-stuck", !down && "is-parked"].filter(Boolean).join(" ");
   const date = day.replaceAll("-", ".");
 
   return (
-    <section ref={section} className={`turntable-home ${stateClass}`} aria-label="今日の盤">
+    <section ref={section} className={`turntable-home ${stateClass}`} style={{ height: `${100 + SCROLL_VH}vh` }} aria-label="今日の盤">
       <div className="turntable-stage">
         <div className="deck">
-          {current && (
-            <p key={current.no} className="deck-figure" aria-hidden="true">
-              {current.no}
-            </p>
-          )}
           {webgl ? (
             <Turntable
               motion={motion}
@@ -149,56 +171,45 @@ export default function TurntableHome({ day, tracks }: { day: string; tracks: Tr
               still={reduced}
               onRecord={onRecord}
               onArm={toggle}
-              onReady={begin}
             />
           ) : (
             <p className="no-webgl">このブラウザでは3D表示が使えないため、曲目だけを表示しています。</p>
           )}
           {/* The browser waits for a tap. Any tap on the page will do; this shows that one is needed. */}
           {silent && !stuck && <button type="button" className="tap-to-play" aria-label="音を出す" />}
+          <span className="scroll-cue" aria-hidden="true">
+            <i />
+          </span>
         </div>
 
         <div className="sleeve-title">
           <p className="kicker">TODAY’S RECORD · {date}</p>
-          <h1>
-            {done ? "今日の盤は、" : "今日の盤に、"}
-            <br />
-            {done ? "聴き終わり。" : "針を落とす。"}
-          </h1>
+          <h1>今日の盤に、針を落とす。</h1>
         </div>
 
         <div className="transport">
-          <button type="button" className="cue" onClick={toggle} disabled={!sound.ready} aria-label={down && !silent ? "針を上げて停止" : "針を落として再生"}>
+          <button type="button" className="cue" onClick={toggle} disabled={!sound.ready} aria-label={down && !lifted && !silent ? "針を上げて停止" : "針を落として再生"}>
             <span className="cue-icon" aria-hidden="true">
               <i />
               <i />
             </span>
           </button>
           <div ref={sound.slot} className="liked-embed" />
-          <button type="button" className="next" onClick={() => select(active + 1)} disabled={active < 0 || active === count - 1}>
+          <button type="button" className="next" onClick={() => move(track + 1)} disabled={!down || track === count - 1} aria-label="次へ">
             <span aria-hidden="true" />
-            次へ
           </button>
-          <div className="verdicts" role="group" aria-label={current ? `${current.track.title} の評価` : "評価"}>
-            {CHOICES.map((v) => (
-              <button key={v} type="button" className={v} disabled={!current} aria-pressed={current !== null && verdicts[active] === v} onClick={() => rate(v)}>
-                {VERDICT_LABELS[v]}
-              </button>
-            ))}
-          </div>
           {sound.failed && <p className="form-error">Spotify のプレーヤーを読み込めませんでした。</p>}
-          {saving.error && <p className="form-error" role="alert">{saving.error}</p>}
           <p className="visually-hidden" role="status">
-            {playing && current ? `${current.no} ${current.track.title} を再生中` : ""}
+            {playing ? `${current.no} ${current.track.title} を再生中` : ""}
           </p>
         </div>
 
         <ol className="songs" aria-label="曲目">
           {tracks.map((t, i) => {
-            const verdict = verdicts[i];
+            const current = down && i === track;
             return (
               <li key={t.no}>
-                <button type="button" className={i === active ? "track current" : "track"} onClick={() => select(i)} aria-current={i === active ? "true" : undefined}>
+                <button type="button" className={current ? "track current" : "track"} onClick={() => select(i)} aria-current={current ? "true" : undefined}>
                   <span className="no">
                     <span className="no-text">{t.no}</span>
                     <span className="eq" aria-hidden="true">
@@ -211,8 +222,12 @@ export default function TurntableHome({ day, tracks }: { day: string; tracks: Tr
                     {t.track.title}
                     <span className="artist"> {t.track.artists.join(", ")}</span>
                   </span>
-                  <span className="dots" aria-hidden="true" />
-                  {verdict ? <span className={`mark ${verdict}`}>{VERDICT_LABELS[verdict]}</span> : <span className="theme">{t.label}</span>}
+                  {t.label !== WAITING && (
+                    <>
+                      <span className="dots" aria-hidden="true" />
+                      <span className="theme">{t.label}</span>
+                    </>
+                  )}
                 </button>
               </li>
             );

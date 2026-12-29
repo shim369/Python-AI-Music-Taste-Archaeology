@@ -31,7 +31,6 @@ interface Props extends SceneProps {
   caption: string; // printed on the label
   onRecord: (radius: number) => void;
   onArm: () => void;
-  onReady: () => void; // the player is on screen
 }
 
 const INK = "#1d1b19";
@@ -361,14 +360,13 @@ function Pointer() {
   return null;
 }
 
-export default function Turntable({ caption, onRecord, onArm, onReady, ...scene }: Props) {
+export default function Turntable({ caption, onRecord, onArm, ...scene }: Props) {
   return (
     <Canvas
       camera={{ position: CAM_TOP.pos.toArray(), fov: CAM_TOP.fov, near: 0.5, far: 80 }}
       dpr={[1, 2]}
       shadows="percentage"
       gl={{ antialias: true, alpha: true, toneMapping: THREE.NeutralToneMapping }}
-      onCreated={onReady}
       aria-label="レコードプレーヤー"
       role="img"
     >

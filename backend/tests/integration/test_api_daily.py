@@ -147,6 +147,17 @@ def test_songs_left_unrated_return_when_nothing_else_is_left(session: Session) -
     assert set(ids(daily.today(NOON + timedelta(days=1)))) == set(only)
 
 
+def test_a_small_library_still_gives_another_record_every_day(session: Session) -> None:
+    for i in range(18):
+        rate(session, add(session, i))
+    daily = service(session)
+    days = [set(ids(daily.today(NOON + timedelta(days=i)))) for i in range(9)]
+
+    # All 18 songs take their turn before one comes back, without a single new rating.
+    for i in range(0, 9, 3):
+        assert len(days[i] | days[i + 1] | days[i + 2]) == 18
+
+
 def test_answering_keeps_the_comment_and_drops_a_score_that_no_longer_fits(
     session: Session,
 ) -> None:

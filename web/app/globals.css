@@ -279,11 +279,13 @@ button {
 /* Turntable home --------------------------------------------------------- */
 
 .turntable-home {
+  position: relative;
   margin-top: -84px; /* the stage starts under the transparent header */
 }
 
 .turntable-stage {
-  position: relative;
+  position: sticky;
+  top: 0;
   height: 100vh;
   height: 100svh;
   min-height: 600px;
@@ -318,7 +320,7 @@ button {
 .sleeve-title h1 {
   margin: 0;
   font-family: var(--serif);
-  font-size: clamp(31px, 3.2vw, 47px);
+  font-size: 39px;
   line-height: 1.34;
   font-weight: 700;
   white-space: nowrap;
@@ -419,9 +421,7 @@ button {
 
 .next {
   display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 9px;
+  place-items: center;
   width: 64px;
   height: 80px;
   padding: 0;
@@ -429,17 +429,14 @@ button {
   background: none;
   color: var(--ink);
   cursor: pointer;
-  font-family: var(--serif);
-  font-size: 15px;
-  font-weight: 700;
   transition:
     background 0.2s,
     color 0.2s;
 }
 
 .next span {
-  width: 18px;
-  height: 16px;
+  width: 23px;
+  height: 20px;
   background: currentColor;
   clip-path: polygon(0 0, 78% 50%, 78% 0, 100% 0, 100% 100%, 78% 100%, 78% 50%, 0 100%);
   transition: transform 0.2s;
@@ -455,57 +452,6 @@ button {
 }
 
 .next:disabled {
-  border-color: color-mix(in srgb, var(--ink) 30%, transparent);
-  color: color-mix(in srgb, var(--ink) 35%, transparent);
-  cursor: default;
-}
-
-/* Rating the song under the needle */
-
-.verdicts {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: 1fr 1fr 1.3fr;
-  border: 2px solid var(--ink);
-}
-
-.verdicts button {
-  min-height: 46px;
-  padding: 0 6px;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  cursor: pointer;
-  font-family: var(--serif);
-  font-size: 16px;
-  font-weight: 700;
-  transition:
-    background 0.2s,
-    color 0.2s;
-}
-
-.verdicts button + button {
-  border-left: 2px solid var(--ink);
-}
-
-.verdicts button:not(:disabled, [aria-pressed="true"]):hover {
-  background: color-mix(in srgb, var(--ink) 9%, transparent);
-}
-
-.verdicts button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.verdicts .like[aria-pressed="true"] {
-  background: var(--red);
-}
-
-.verdicts:has(button:disabled) {
-  border-color: color-mix(in srgb, var(--ink) 30%, transparent);
-}
-
-.verdicts button:disabled {
   border-color: color-mix(in srgb, var(--ink) 30%, transparent);
   color: color-mix(in srgb, var(--ink) 35%, transparent);
   cursor: default;
@@ -653,30 +599,6 @@ button {
   white-space: nowrap;
 }
 
-/* The verdict is stamped over the reason the song was chosen. */
-.track .mark {
-  margin-block: -4px;
-  padding: 0 7px;
-  border: 1.5px solid currentColor;
-  color: var(--sub);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.6;
-  white-space: nowrap;
-  animation: stamp 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
-}
-
-.track .mark.like {
-  color: var(--red);
-}
-
-@keyframes stamp {
-  from {
-    opacity: 0;
-    transform: scale(1.7) rotate(-7deg);
-  }
-}
-
 .track.current .name {
   font-weight: 700;
 }
@@ -745,29 +667,6 @@ button {
   min-height: 460px;
 }
 
-/* The number of the current track, printed large behind the player. */
-.deck-figure {
-  position: absolute;
-  top: -1%;
-  left: 2%;
-  margin: 0;
-  color: color-mix(in srgb, var(--red) 15%, var(--paper));
-  font-family: var(--serif);
-  font-size: clamp(120px, 19vw, 300px);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.04em;
-  white-space: nowrap;
-  animation: figure 0.9s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes figure {
-  from {
-    opacity: 0;
-    transform: translateY(0.18em);
-  }
-}
-
 .deck > div {
   position: relative;
 }
@@ -778,6 +677,52 @@ button {
   height: 100%;
   margin: 0;
   color: var(--sub);
+}
+
+/* A needle running down a groove: the page moves this way. */
+.scroll-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 2px;
+  height: 64px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  opacity: 0;
+  transition: opacity 0.6s;
+  pointer-events: none;
+}
+
+.is-parked .scroll-cue {
+  opacity: 1;
+}
+
+.scroll-cue i {
+  position: absolute;
+  left: -4px;
+  top: 0;
+  width: 10px;
+  height: 16px;
+  background: var(--red);
+  clip-path: polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%);
+  animation: descend 2.6s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+}
+
+@keyframes descend {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  20% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(50px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(50px);
+  }
 }
 
 .visually-hidden {
@@ -808,12 +753,20 @@ button {
   text-align: right;
 }
 
+/* On the home screen it stands inside the stage, so the page ends where the needle lands. */
+main:has(.turntable-home) + .attribution {
+  position: relative;
+  height: 28px;
+  margin-top: -28px;
+  padding-block: 0;
+}
+
 @media (max-width: 900px) {
   .turntable-stage {
     grid-template: "title" auto "deck" minmax(0, 1fr) "transport" auto "songs" auto / minmax(0, 1fr);
     align-content: stretch;
     min-height: 560px;
-    padding: 88px 20px 14px;
+    padding: 88px 20px 34px;
   }
 
   .kicker {
@@ -821,8 +774,7 @@ button {
   }
 
   .sleeve-title h1 {
-    font-size: clamp(24px, 7vw, 32px);
-    line-height: 1.28;
+    font-size: min(7.2vw, 36px);
   }
 
   .deck {
@@ -831,21 +783,9 @@ button {
     margin: 0 -20px;
   }
 
-  .deck-figure {
-    top: 0;
-    left: auto;
-    right: 16px;
-    font-size: 30vw;
-  }
-
   .transport {
     margin-top: 4px;
     gap: 10px;
-  }
-
-  .verdicts button {
-    min-height: 44px;
-    font-size: 15px;
   }
 
   .cue {

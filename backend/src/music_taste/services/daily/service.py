@@ -1,7 +1,7 @@
-"""The record of the day: a few songs chosen by the app, to be rated while listening.
+"""The record of the day: a few songs chosen by the app, to listen to one after another.
 
 The songs are chosen on the first visit of a day and stored, so the record does not change
-while it is being rated. No AI is involved, and nothing here is sent to Gemini.
+until the next one. No AI is involved, and nothing here is sent to Gemini.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from collections.abc import Iterable, Sequence
 from datetime import date, datetime, timedelta, tzinfo
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -117,17 +117,21 @@ class DailyService:
         playable = [t for t in library if (t.spotify_url or "").startswith(_PLAYABLE)]
         by_id = {t.id: t for t in playable}
         wanted = RECORD_SIZE - len(on_record)
-        resting = set(
-            self._session.scalars(
-                select(DailyTrack.track_id).where(
-                    DailyTrack.day >= day - timedelta(days=REST_DAYS), DailyTrack.day < day
-                )
+        since = day - timedelta(days=REST_DAYS)
+        resting = {
+            track_id: last
+            for track_id, last in self._session.execute(
+                select(DailyTrack.track_id, func.max(DailyTrack.day))
+                .where(DailyTrack.day >= since, DailyTrack.day < day)
+                .group_by(DailyTrack.track_id)
             )
-        )
+        }
         unplayable = {t.id for t in library} - by_id.keys()
         picks = [
             (by_id[p.track.id], " ".join(f"#{name}" for name in p.tags))
-            for p in self._hypotheses.pick(limit=wanted, skip=resting | on_record | unplayable)
+            for p in self._hypotheses.pick(
+                limit=wanted, skip=resting.keys() | on_record | unplayable
+            )
         ]
 
         # The same order all day, another one tomorrow.
@@ -148,7 +152,9 @@ class DailyService:
             *((t, LABEL_AGAIN) for t in liked),
         ]
         fresh = [x for x in waiting if x[0].id not in resting]
+        # Too few songs for a rest: the ones that were on a record longest ago come first.
         rested = [x for x in waiting if x[0].id in resting]
+        rested.sort(key=lambda x: resting[x[0].id])
         return self._take([*picks, *fresh, *rested], wanted, on_record, by_id)
 
     @staticmethod
