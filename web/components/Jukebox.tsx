@@ -8,7 +8,7 @@ import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "rea
 import * as THREE from "three";
 
 import { DISC_RADIUS } from "@/lib/geometry";
-import { poseAt, RADIUS, type Rack, rackFor, travel, travelTime, WINDOW_HEIGHT } from "@/lib/jukebox";
+import { poseAt, RADIUS, type Rack, rackFor, travel, travelTime, WINDOW_CORNER, WINDOW_HEIGHT } from "@/lib/jukebox";
 import { faceTexture, LABEL_RADIUS, sheenTexture } from "@/lib/recordTexture";
 import { PLAYING_SPEED, Studio } from "./Turntable";
 
@@ -166,7 +166,7 @@ function Wall({ halfWidth, flip, still }: { halfWidth: number; flip: RefObject<F
 // The thickness of the cabinet around the opening, with the same corners as its CSS frame.
 function Opening({ halfWidth }: { halfWidth: number }) {
   const geometry = useMemo(() => {
-    const [w, top, bottom] = [halfWidth, 1.3, 0.22];
+    const [w, top, bottom] = [halfWidth, WINDOW_CORNER, 0.22];
     const hole = new THREE.Path();
     hole.moveTo(-w + bottom, -HALF);
     hole.lineTo(w - bottom, -HALF);
