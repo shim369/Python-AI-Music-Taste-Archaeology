@@ -1,8 +1,4 @@
-const TRACK_URL = /^https:\/\/open\.spotify\.com\/track\/([A-Za-z0-9]+)/;
-
-export function spotifyTrackId(url: string | null): string | null {
-  return url?.match(TRACK_URL)?.[1] ?? null;
-}
+import { spotifyTrackId } from "@/lib/songs";
 
 // Spotify's embedded player needs no API key or account link. Give it a per-track key:
 // changing the src of a live iframe would add an entry to the browser history.

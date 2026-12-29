@@ -10,7 +10,7 @@ The user interface is in Japanese.
 
 - **Collect:** import saved, top and recently played tracks from Spotify, search Spotify or add tracks manually.
 - **Rate:** listen to tracks while adding a verdict, an optional 1–5 star rating, subjective tags and comments.
-- **Listen:** play Spotify tracks rated as liked in a shuffled order on the turntable home screen, where the needle drops and the record spins during playback.
+- **Listen:** put the needle on the record on the home screen and a Spotify track related to that finding plays; lift it and the music stops.
 - **Explore:** browse the turntable's findings and a monthly jukebox of your listening preferences.
 - **Analyze:** see like rates and changes by month, tag and artist.
 - **Hypothesize and pick:** Gemini words hypotheses about your taste from your own tags and rating totals, and the app calculates whether they hold. Unrated tracks that fit are picked automatically with the reason shown, and suggested genres lead to new music on Spotify.
@@ -19,7 +19,8 @@ The user interface is in Japanese.
 
 ### Spotify playback and playlists
 
-Playback uses Spotify's embedded player. Press play to start; the home player does not automatically advance to the next track.
+Playback uses Spotify's embedded player. On the home screen it starts by itself when the needle lands, and does not automatically advance to the next track.
+Browsers allow sound only after a click, tap or key press on the page (scrolling does not count). If the needle lands before that, the play button pulses and the next click anywhere starts the music. Safari and similar browsers may need a press on the embedded player's own button.
 Whether full tracks or previews are available depends on factors such as your Spotify login in the browser.
 Tracks without a Spotify ID cannot be played.
 

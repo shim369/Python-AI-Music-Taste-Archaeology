@@ -3,6 +3,7 @@
 // value keeps its sample size, so the turntable never overstates a finding.
 
 import type { Comparison, RateEstimate, TasteReport } from "./api";
+import type { SongSource } from "./songs";
 
 export type Side = "A" | "B";
 
@@ -15,6 +16,8 @@ export interface Track {
   // True when the result comes from Spotify metadata (an artist name), so the page shows
   // the Spotify attribution.
   fromSpotify?: boolean;
+  // The song that sounds when the needle is on this track; any liked song when unset.
+  song?: SongSource;
 }
 
 export function pct(rate: number | null): string {
@@ -70,6 +73,7 @@ export function buildTracks(report: TasteReport): Track[] {
         `好き率 ${pct(tag.with_tag.rate)}（それ以外 ${pct(tag.without_tag.rate)}）`,
         [`n=${c.n_a}`, diffInterval(c, level)].filter(isText).join("・"),
       ],
+      song: { from: "tag", name: tag.tag_name },
     });
   }
 
@@ -81,6 +85,7 @@ export function buildTracks(report: TasteReport): Track[] {
       title: `${monthLabel(best.month)}の好き率`,
       value: pct(best.like_rate.rate),
       detail: [`${pct(best.like_rate.rate)}（n=${best.like_rate.n}）`, "いちばん高い月"],
+      song: { from: "ids", ids: best.track_ids },
     });
   }
 
@@ -89,6 +94,7 @@ export function buildTracks(report: TasteReport): Track[] {
       title: "評価待ち",
       value: `${report.data_quality.n_unrated}曲`,
       detail: ["まだ評価していない曲", "評価すると分析が増えます"],
+      song: { from: "unrated" },
     });
   }
 
@@ -113,6 +119,7 @@ export function buildTracks(report: TasteReport): Track[] {
       value: pct(artist.like_rate.rate),
       detail: [`評価した${artist.n_rated}曲の好き率`, "いちばん好き率の高いアーティスト"],
       fromSpotify: true,
+      song: { from: "artist", name: artist.label },
     });
   }
 
@@ -124,21 +131,4 @@ export function buildTracks(report: TasteReport): Track[] {
 
 function isText(v: string | null): v is string {
   return v !== null && v !== "";
-}
-
-// Scroll progress -> what the turntable shows. The first DROP share of the scroll lowers
-// the camera and the needle; the rest is split evenly between the tracks.
-export const DROP = 0.12;
-
-export function playhead(progress: number, count: number): { dropped: number; play: number; index: number } {
-  const p = Math.min(1, Math.max(0, progress));
-  const dropped = Math.min(1, p / DROP);
-  const play = p <= DROP ? 0 : (p - DROP) / (1 - DROP);
-  const index = count === 0 || p <= DROP ? -1 : Math.min(count - 1, Math.floor(play * count));
-  return { dropped, play, index };
-}
-
-// Scroll progress at which a track starts, for jumping to it from the list.
-export function progressForTrack(index: number, count: number): number {
-  return DROP + ((index + 0.5) / count) * (1 - DROP);
 }
