@@ -179,3 +179,7 @@ uv run music-taste copy-db --source sqlite:///data/app.db --target "<本番の D
 - DB にはセッションのハッシュだけを保存します。ログアウトで無効になり、既定で14日で切れます。
 - 15分のあいだに5回失敗すると、しばらくログインできなくなります。
 - `/api/auth/...` と `/api/health` 以外の API は、ログインしないと使えません。
+
+## ライセンス
+
+[MIT License](LICENSE)
