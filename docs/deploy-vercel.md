@@ -9,6 +9,7 @@ Vercel の Services（ベータ版）を使い、同じドメインで `/api/...
 |---|---|
 | 設定 | リポジトリのルートの `vercel.json`。サービス `web`（`web/`）と `api`（`backend/`）、`/api/(.*)` → `api`、`/(.*)` → `web` |
 | API の入口 | `backend/main.py` の `app`（`main:app`）。Python の関数として動き、最長60秒 |
+| 関数の場所 | シンガポール（`sin1`、`vercel.json` の `regions`）。Neon をシンガポールに作ったので、DB への往復を短くするため。DB を別の地域に作ったときは、その近くの地域に変える |
 | Python の版と依存 | `backend/.python-version`（3.13）と `backend/pyproject.toml`・`backend/uv.lock` |
 | マイグレーション | API のビルドのとき `music-taste migrate --hosted` が走る（`backend/pyproject.toml` の `[tool.vercel.scripts]`）。DB の接続先がまだないときは、警告を出してマイグレーションを飛ばす（ビルドは止めない） |
 | データベース | Postgres（`DATABASE_URL`）。Vercel の関数はファイルを残せないので SQLite は使えない。DB がつながるまで、API は「データベースがまだつながっていません」（503）を返し、ログイン画面にもそう出る |

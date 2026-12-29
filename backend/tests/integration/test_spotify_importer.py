@@ -169,3 +169,51 @@ def test_fetch_library_source_dispatches_by_origin() -> None:
     ]
     with pytest.raises(ValueError, match="library source"):
         fetch_library_source(client, TrackOriginKind.SEARCH, saved_max=1)  # type: ignore[arg-type]
+
+
+def test_a_large_batch_uses_a_fixed_number_of_queries(session: Session) -> None:
+    # The hosted database is a network round trip away; per-track lookups timed out.
+    from sqlalchemy import event
+
+    tracks = [
+        sp(
+            f"t{i}",
+            f"Song {i}",
+            artists=((f"a{i % 30}", f"Artist {i % 30}"),),
+            album=(f"al{i % 40}", f"Album {i % 40}"),
+        )
+        for i in range(300)
+    ]
+    statements: list[str] = []
+    engine = session.get_bind()
+
+    def count(*args: object) -> None:
+        statements.append(str(args[2]))
+
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        first = SpotifyImporter(session).import_tracks(tracks, TrackOriginKind.SAVED)
+        created_queries = len(statements)
+        statements.clear()
+        again = SpotifyImporter(session).import_tracks(tracks, TrackOriginKind.TOP_SHORT)
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+
+    selects = [q for q in statements if q.lstrip().upper().startswith("SELECT")]
+    assert first.created == 300
+    assert again.existing == 300
+    assert len(selects) < 10
+    assert len(statements) < 15
+    if engine.dialect.name == "postgresql":  # SQLite runs in-process and inserts row by row
+        assert created_queries < 30
+    assert len(set(again.track_ids)) == 300
+
+
+def test_same_song_twice_in_one_batch_becomes_one_track(session: Session) -> None:
+    summary = SpotifyImporter(session).import_tracks(
+        [sp("single", "Song"), sp("album", "Song")], TrackOriginKind.SAVED
+    )
+
+    assert (summary.created, summary.existing) == (1, 1)
+    assert summary.track_ids[0] == summary.track_ids[1]
+    assert count(session, Track) == 1
