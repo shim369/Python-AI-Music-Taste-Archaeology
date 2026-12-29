@@ -28,6 +28,7 @@ export default function TurntableHome({ day, tracks }: { day: string; tracks: Tr
   const needle = useRef({ groove: grooveOf(0, count), hop: 0 });
   const motion = useRef<TurntableMotion>({ deck: deckAt(0, 0), song: 0 });
   const [down, setDown] = useState(false);
+  const [parked, setParked] = useState(true); // the arm has not set off yet
   const [track, setTrack] = useState(0); // the song whose turn it is
   const webgl = useWebGL();
   const reduced = usePrefersReducedMotion();
@@ -38,6 +39,7 @@ export default function TurntableHome({ day, tracks }: { day: string; tracks: Tr
     deck.lift = Math.max(deck.lift, needle.current.hop);
     motion.current.deck = deck;
     setDown(landing >= 1);
+    setParked(landing < 0.05);
   }, []);
 
   // Scrolling brings the needle down and takes it up again. It never changes the song.
@@ -153,7 +155,7 @@ export default function TurntableHome({ day, tracks }: { day: string; tracks: Tr
   }
 
   const current = tracks[track];
-  const stateClass = [playing && "is-playing", silent && "is-waiting", stuck && "is-stuck", !down && "is-parked"].filter(Boolean).join(" ");
+  const stateClass = [playing && "is-playing", silent && "is-waiting", stuck && "is-stuck", parked && "is-parked"].filter(Boolean).join(" ");
   const date = day.replaceAll("-", ".");
 
   return (
