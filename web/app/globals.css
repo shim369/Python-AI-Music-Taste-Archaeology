@@ -425,13 +425,11 @@ button {
   width: 64px;
   height: 80px;
   padding: 0;
-  border: 2px solid var(--ink);
+  border: 0;
   background: none;
   color: var(--ink);
   cursor: pointer;
-  transition:
-    background 0.2s,
-    color 0.2s;
+  transition: color 0.2s;
 }
 
 .next span {
@@ -443,8 +441,7 @@ button {
 }
 
 .next:not(:disabled):hover {
-  background: var(--ink);
-  color: var(--paper);
+  color: var(--red);
 }
 
 .next:not(:disabled):hover span {
@@ -452,7 +449,6 @@ button {
 }
 
 .next:disabled {
-  border-color: color-mix(in srgb, var(--ink) 30%, transparent);
   color: color-mix(in srgb, var(--ink) 35%, transparent);
   cursor: default;
 }
