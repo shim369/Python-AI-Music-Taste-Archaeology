@@ -665,6 +665,7 @@ button {
   height: calc(100vh - 112px);
   height: calc(100svh - 112px);
   min-height: 460px;
+  container-type: size;
 }
 
 .deck > div {
@@ -679,11 +680,12 @@ button {
   color: var(--sub);
 }
 
-/* A needle running down a groove: the page moves this way. */
+/* A needle running down a groove: the page moves this way. It stands at the lower right of
+   the player, whose size on screen (seen from above) follows from the camera in Turntable.tsx. */
 .scroll-cue {
   position: absolute;
-  left: 50%;
-  bottom: 4px;
+  left: calc(50% + min(47.8cqh, 38.25cqw) + clamp(20px, 3cqw, 32px));
+  bottom: calc(50% - min(35.6cqh, 28.5cqw));
   width: 2px;
   height: 64px;
   background: color-mix(in srgb, var(--ink) 16%, transparent);
