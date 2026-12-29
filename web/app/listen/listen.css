@@ -198,7 +198,7 @@
   -webkit-line-clamp: 3;
   margin: 0;
   font-family: var(--serif);
-  font-size: clamp(28px, 3.6vw, 52px);
+  font-size: clamp(26px, 3.2vw, 40px);
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
@@ -333,8 +333,11 @@
   background: var(--panel);
 }
 
-.crate .dislike {
-  opacity: 0.4;
+/* Only the words fade: artwork is shown as Spotify delivers it. */
+.crate .dislike .name,
+.crate .dislike .artist {
+  opacity: 0.45;
+  text-decoration: line-through;
 }
 
 .crate .name,
