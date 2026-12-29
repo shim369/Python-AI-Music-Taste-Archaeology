@@ -1,30 +1,32 @@
 "use client";
 
 import Page from "@/components/Page";
-import { api } from "@/lib/api";
-import { fmtDiff, fmtFinding, fmtRate, SPOTIFY_ATTRIBUTION, VERDICT_LABELS } from "@/lib/labels";
-import { monthLabel, pct } from "@/lib/tracklist";
+import { api, type Finding, type TagRelationship } from "@/lib/api";
+import { FINDING_LABELS, SPOTIFY_ATTRIBUTION, VERDICT_LABELS } from "@/lib/labels";
 import { useLoad } from "@/lib/useLoad";
+
+const FINDING_ORDER: Finding[] = ["higher", "lower", "no_practical_difference", "unclear", "insufficient_data"];
+const order = (t: TagRelationship) => FINDING_ORDER.indexOf(t.like_rate_comparison.finding);
 
 export default function AnalysisPage() {
   const { data: r, error } = useLoad(api.analysis);
   if (error) return <Page kicker="ANALYSIS" title="好みの分析"><p className="form-error" role="alert">{error}</p></Page>;
   if (!r) return <Page kicker="ANALYSIS" title="好みの分析"><p className="status">読み込み中…</p></Page>;
 
-  const level = r.thresholds.confidence_level;
   const dq = r.data_quality;
+  const counts = (r.distribution.counts ?? []).filter((c) => c.verdict !== "unrated");
+  const most = Math.max(1, ...counts.map((c) => c.count));
+  const tags = [...r.tags].sort((a, b) => order(a) - order(b));
+  const artists = r.artists
+    .map((g) => ({ key: g.key, label: g.label, liked: g.n_like ?? 0 }))
+    .filter((g) => g.liked > 0)
+    .sort((a, b) => b.liked - a.liked);
   return (
-    <Page
-      kicker="ANALYSIS"
-      title="好みの分析"
-      lead={`評価した曲だけで計算します。差は${Math.round(level * 100)}%区間が0をまたがないときだけ「傾向」と呼び、${r.thresholds.min_group_size}曲未満のグループはデータ不足として扱います。`}
-      footer={r.artists.length > 0 ? SPOTIFY_ATTRIBUTION : undefined}
-    >
+    <Page kicker="ANALYSIS" title="好みの分析" lead="評価した曲から、好みに合うタグとアーティストを見つけます。" footer={artists.length > 0 ? SPOTIFY_ATTRIBUTION : undefined}>
       <section className="figures">
         <Figure label="登録した曲" value={`${dq.n_tracks}曲`} />
         <Figure label="評価した曲" value={`${dq.n_rated}曲`} />
         <Figure label="評価待ち" value={`${dq.n_unrated}曲`} />
-        <Figure label="好き率" value={pct(r.distribution.like_rate.rate)} />
       </section>
       {dq.notes && dq.notes.length > 0 && (
         <ul className="notes">
@@ -35,102 +37,43 @@ export default function AnalysisPage() {
       )}
 
       <h2 className="section-title">評価の内訳</h2>
-      <p className="meta">好き率: {fmtRate(r.distribution.like_rate, level)}</p>
-      {r.distribution.counts && (
-        <div className="bars">
-          {r.distribution.counts
-            .filter((c) => c.verdict !== "unrated")
-            .map((c) => (
-              <div key={c.verdict} className="bar-row">
-                <span>{VERDICT_LABELS[c.verdict]}</span>
-                <span className="bar" style={{ width: `${Math.round((c.share_of_rated ?? 0) * 100)}%` }} />
-                <span className="value">
-                  {c.count}曲（{pct(c.share_of_rated)}）
-                </span>
-              </div>
-            ))}
-        </div>
-      )}
+      <div className="bars">
+        {counts.map((c) => (
+          <div key={c.verdict} className="bar-row">
+            <span>{VERDICT_LABELS[c.verdict]}</span>
+            <span className="bar" style={{ width: `${Math.round((c.count / most) * 100)}%` }} />
+            <span className="value">{c.count}曲</span>
+          </div>
+        ))}
+      </div>
 
-      <h2 className="section-title">月ごとの好き率</h2>
-      {r.monthly.length === 0 ? (
-        <p className="meta">まだありません。</p>
-      ) : (
-        <div className="bars">
-          {r.monthly.map((m) => (
-            <div key={m.month} className="bar-row">
-              <span>{monthLabel(m.month)}</span>
-              <span className="bar" style={{ width: `${Math.round((m.like_rate.rate ?? 0) * 100)}%` }} />
-              <span className="value">{m.like_rate.n ? `${pct(m.like_rate.rate)}（n=${m.like_rate.n}）` : "—"}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <h2 className="section-title">タグと好き率</h2>
-      {r.tags.length === 0 ? (
+      <h2 className="section-title">タグと好み</h2>
+      {tags.length === 0 ? (
         <p className="meta">タグがまだありません。</p>
       ) : (
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>タグ</th>
-                <th>タグあり</th>
-                <th>タグなし</th>
-                <th>差</th>
-                <th>判定</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.tags.map((t) => (
-                <tr key={t.tag_id}>
-                  <td className="name">{t.tag_name}</td>
-                  <td>{fmtRate(t.with_tag, level)}</td>
-                  <td>{fmtRate(t.without_tag, level)}</td>
-                  <td>{fmtDiff(t.like_rate_comparison)}</td>
-                  <td>{fmtFinding(t.like_rate_comparison)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="findings">
+          {tags.map((t) => (
+            <li key={t.tag_id} className={t.like_rate_comparison.finding}>
+              <span className="name">{t.tag_name}</span>
+              <span className="value">{FINDING_LABELS[t.like_rate_comparison.finding]}</span>
+            </li>
+          ))}
+        </ul>
       )}
       <p className="meta small">タグ付けを完了した曲だけで比べます。</p>
 
-      <h2 className="section-title">アーティスト別</h2>
-      {r.artists.length === 0 ? (
+      <h2 className="section-title">好きな曲が多いアーティスト</h2>
+      {artists.length === 0 ? (
         <p className="meta">まだありません。</p>
       ) : (
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>アーティスト</th>
-                <th>評価した曲</th>
-                <th>好き率</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.artists.slice(0, 30).map((g) => (
-                <tr key={g.key}>
-                  <td className="name">{g.label}</td>
-                  <td>{g.n_rated}曲</td>
-                  <td>{g.sufficient ? fmtRate(g.like_rate, level) : `データ不足（あと${g.needed ?? "?"}曲）`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <h2 className="section-title">好みの変化</h2>
-      {r.drift.first_vs_last ? (
-        <p className="meta">
-          最初の{r.drift.window_size}曲と最近の{r.drift.first_vs_last.n_a}曲の好き率の差: {fmtDiff(r.drift.first_vs_last)}・{fmtFinding(r.drift.first_vs_last)}
-        </p>
-      ) : (
-        <p className="meta">評価が{r.drift.window_size * 2}曲を超えると比べられます。</p>
+        <ul className="findings">
+          {artists.slice(0, 30).map((g) => (
+            <li key={g.key}>
+              <span className="name">{g.label}</span>
+              <span className="value">{g.liked}曲</span>
+            </li>
+          ))}
+        </ul>
       )}
     </Page>
   );

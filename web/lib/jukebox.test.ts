@@ -35,9 +35,8 @@ describe("approach", () => {
 });
 
 describe("labelColor", () => {
-  it("runs from pale pink to red, grey without data", () => {
-    expect(labelColor(0.4, 0.4, 0.7)).toBe("#f0c9c2");
-    expect(labelColor(0.7, 0.4, 0.7)).toBe("#d23a2c");
-    expect(labelColor(null, 0.4, 0.7)).toBe("#c9c2b6");
+  it("is red for every month with songs, grey without", () => {
+    expect(labelColor(1)).toBe(labelColor(30));
+    expect(labelColor(0)).not.toBe(labelColor(1));
   });
 });

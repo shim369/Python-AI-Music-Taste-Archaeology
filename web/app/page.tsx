@@ -1,14 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import Header from "@/components/Header";
 import TurntableHome from "@/components/TurntableHome";
-import { api, ApiError, type TrackSummary, UnauthorizedError } from "@/lib/api";
-import { buildTracks, type Track } from "@/lib/tracklist";
+import { api, ApiError, UnauthorizedError } from "@/lib/api";
+import { pressRecord, type Track } from "@/lib/songs";
+import { buildThemes } from "@/lib/tracklist";
 
-type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; tracks: Track[]; liked: TrackSummary[]; unrated: TrackSummary[] };
+type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; tracks: Track[] };
 
 export default function HomePage() {
   const router = useRouter();
@@ -17,7 +19,7 @@ export default function HomePage() {
   useEffect(() => {
     let alive = true;
     Promise.all([api.analysis(), api.tracks({ verdict: ["like"] }), api.tracks({ verdict: ["unrated"] })])
-      .then(([report, liked, unrated]) => alive && setState({ kind: "ready", tracks: buildTracks(report), liked, unrated }))
+      .then(([report, liked, unrated]) => alive && setState({ kind: "ready", tracks: pressRecord(buildThemes(report), liked, unrated) }))
       .catch((error: unknown) => {
         if (error instanceof UnauthorizedError) router.replace("/login");
         else if (alive) setState({ kind: "error", message: error instanceof ApiError ? error.message : "読み込めませんでした。" });
@@ -39,15 +41,15 @@ export default function HomePage() {
         )}
         {state.kind === "ready" && state.tracks.length === 0 && (
           <div className="status">
-            <p>まだ曲目がありません。</p>
-            <p>曲を登録して評価すると、ここに好き率や傾向が並びます。</p>
+            <p>鳴らせる曲がまだありません。</p>
+            <p>
+              <Link href="/spotify">Spotify から曲を取り込む</Link>と、ここに並びます。
+            </p>
           </div>
         )}
-        {state.kind === "ready" && state.tracks.length > 0 && <TurntableHome tracks={state.tracks} liked={state.liked} unrated={state.unrated} />}
+        {state.kind === "ready" && state.tracks.length > 0 && <TurntableHome tracks={state.tracks} />}
       </main>
-      {state.kind === "ready" && state.tracks.some((t) => t.fromSpotify) && (
-        <footer className="attribution">楽曲情報: Spotify</footer>
-      )}
+      {state.kind === "ready" && state.tracks.length > 0 && <footer className="attribution">楽曲情報: Spotify</footer>}
     </>
   );
 }
