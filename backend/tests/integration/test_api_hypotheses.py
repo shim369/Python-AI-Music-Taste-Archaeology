@@ -77,6 +77,7 @@ def test_requires_login(client: TestClient) -> None:
     for method, path in (
         ("GET", "/api/hypotheses"),
         ("POST", "/api/hypotheses/generate"),
+        ("POST", "/api/hypotheses/1/revise"),
         ("DELETE", "/api/hypotheses/1"),
     ):
         assert client.request(method, path).status_code == 401
@@ -203,3 +204,68 @@ def test_without_a_key_tracks_are_still_picked_from_tag_tendencies(api: TestClie
     assert (result.status_code, result.json()["code"]) == (503, "gemini_not_configured")
 
     assert [p.track.id for p in picks()] == [waiting]
+
+
+def refuted(api: TestClient, gemini: respx.Route) -> int:
+    """A hypothesis about 夜 that the ratings contradict; 哀愁 is what the liked songs share."""
+    fill(api)
+    night: int = api.post("/api/tags", json={"name": "夜"}).json()["id"]
+    for track in api.get("/api/tracks", params={"q": "別の曲"}).json():
+        api.put(f"/api/tracks/{track['id']}/tags", json={"tag_ids": [night]}).raise_for_status()
+    gemini.return_value = answer(draft(title="夜の曲を好きになりやすい", tags=["夜"]))
+    api.post("/api/hypotheses/generate").raise_for_status()
+    [hypothesis] = api.get("/api/hypotheses").json()["hypotheses"]
+    assert hypothesis["judgement"]["verdict"] == "not_supported"
+    hypothesis_id: int = hypothesis["id"]
+    return hypothesis_id
+
+
+def test_a_refuted_hypothesis_is_replaced(api: TestClient, gemini: respx.Route) -> None:
+    old = refuted(api, gemini)
+    gemini.return_value = answer(
+        draft(), draft(tags=["夜"]), draft(tags=["哀愁"], direction="lower")
+    )
+
+    result = api.post(f"/api/hypotheses/{old}/revise")
+
+    # The old claim again, and one that the ratings refute as well, are not kept.
+    assert result.json() == {"created": 1, "known": 1, "dropped": 0, "refuted": 1}
+    [new] = api.get("/api/hypotheses").json()["hypotheses"]
+    assert (new["tags"], new["revised_from"]) == (["哀愁"], "夜の曲を好きになりやすい")
+    assert new["judgement"]["verdict"] == "supported"
+
+    whole = json.dumps(json.loads(gemini.calls.last.request.content), ensure_ascii=False)
+    for private in ("歌手A", "歌手B", "好きな曲", "別の曲"):
+        assert private not in whole
+    with Session(get_engine()) as s:
+        run = s.scalars(select(AnalysisRun).order_by(AnalysisRun.id.desc())).first()
+        assert run is not None
+        assert run.llm_payload is not None
+        claim = {"tags": ["夜"], "metric": "like_rate", "direction": "higher"}
+        assert run.llm_payload["failed"] == {**claim, "outcome": "opposite"}
+        assert run.llm_payload["tried"] == [claim]
+        assert set(run.llm_payload) == {"failed", "tried", "stats"}
+
+
+def test_the_refuted_hypothesis_stays_until_there_is_a_new_one(
+    api: TestClient, gemini: respx.Route
+) -> None:
+    old = refuted(api, gemini)
+    for response in (answer(), httpx.Response(503)):
+        gemini.return_value = response
+        api.post(f"/api/hypotheses/{old}/revise")
+        assert [h["id"] for h in api.get("/api/hypotheses").json()["hypotheses"]] == [old]
+
+
+def test_only_a_refuted_hypothesis_can_be_revised(api: TestClient, gemini: respx.Route) -> None:
+    fill(api)
+    gemini.return_value = answer(draft())
+    api.post("/api/hypotheses/generate")
+    [hypothesis] = api.get("/api/hypotheses").json()["hypotheses"]
+    calls = gemini.call_count
+
+    result = api.post(f"/api/hypotheses/{hypothesis['id']}/revise")
+
+    assert (result.status_code, result.json()["code"]) == (409, "not_refuted")
+    assert api.post("/api/hypotheses/999/revise").status_code == 404
+    assert gemini.call_count == calls

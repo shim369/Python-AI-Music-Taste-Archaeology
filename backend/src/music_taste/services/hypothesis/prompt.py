@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import enum
 import re
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from music_taste.services.gemini.payload import GeminiPayload
 from music_taste.services.hypothesis.rules import Direction, Metric
@@ -33,6 +34,52 @@ direction が lower のときや思い当たらないときは空にします。
 """
 
 
+MAX_REVISIONS = 3
+
+SYSTEM_REVISE = (
+    SYSTEM
+    + f"""
+今回は、外れた仮説を立て直します。
+
+- failed は、この人の評価と合わなかった仮説です。outcome が opposite なら実際は逆の向き、\
+no_difference なら差がほとんどありませんでした。
+- なぜ外れたのかを stats から考え、代わりになる仮説を最大{MAX_REVISIONS}個立てます。\
+たとえば、一緒に付いていた別のタグが本当の理由だった、別のタグと組み合わせたときだけ成り立つ、\
+など。
+- tried にある主張（タグ・metric・direction が同じもの）は、もう試したので出しません。
+- description には、外れた仮説からどう考え直したかを書きます。
+- データから言えることがなければ、空の配列を返します。
+"""
+)
+
+
+class Outcome(enum.StrEnum):
+    OPPOSITE = "opposite"
+    NO_DIFFERENCE = "no_difference"
+
+
+class Claim(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    tags: list[str]
+    metric: Metric
+    direction: Direction
+
+
+class FailedClaim(Claim):
+    outcome: Outcome
+
+
+class RevisionPayload(BaseModel):
+    """All that is sent to replace a refuted hypothesis: tag names and totals, as before."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    failed: FailedClaim
+    tried: list[Claim]
+    stats: GeminiPayload
+
+
 class Draft(BaseModel):
     """One hypothesis as Gemini words it, before the tags are resolved."""
 
@@ -53,7 +100,11 @@ def user_prompt(payload: GeminiPayload) -> str:
     return "次の集計から仮説を立ててください。\n" + payload.model_dump_json()
 
 
-def output_schema(payload: GeminiPayload) -> dict[str, Any]:
+def revision_prompt(payload: RevisionPayload) -> str:
+    return "次の仮説が外れました。立て直してください。\n" + payload.model_dump_json()
+
+
+def output_schema(payload: GeminiPayload, limit: int = MAX_HYPOTHESES) -> dict[str, Any]:
     text = {"type": "string"}
     fields: dict[str, Any] = {
         "title": text,
@@ -74,7 +125,7 @@ def output_schema(payload: GeminiPayload) -> dict[str, Any]:
         "properties": {
             "hypotheses": {
                 "type": "array",
-                "maxItems": MAX_HYPOTHESES,
+                "maxItems": limit,
                 "items": {"type": "object", "properties": fields, "required": list(fields)},
             }
         },

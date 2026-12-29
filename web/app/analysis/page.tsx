@@ -1,5 +1,6 @@
 "use client";
 
+import HypothesisReview from "@/components/HypothesisReview";
 import Loading from "@/components/Loading";
 import Page from "@/components/Page";
 import { api, type Finding, type TagRelationship } from "@/lib/api";
@@ -64,6 +65,8 @@ export default function AnalysisPage() {
         </ul>
       )}
       <p className="meta small">タグ付けを完了した曲だけで比べます。</p>
+
+      <HypothesisReview />
 
       <h2 className="section-title">好きな曲が多いアーティスト</h2>
       {artists.length === 0 ? (

@@ -16,6 +16,7 @@ from music_taste.services.hypothesis.service import (
     HypothesisService,
     HypothesisView,
     Preview,
+    ReviseResult,
 )
 
 router = APIRouter(prefix="/api", tags=["hypotheses"], dependencies=[Depends(require_login)])
@@ -46,6 +47,19 @@ def generate(session: SessionDep, settings: SettingsDep) -> GenerateResult | JSO
             )
     except GeminiError as exc:
         # Returned, not raised: the session then commits the record of the failed run.
+        return error_response(exc.http_status, exc.code, str(exc))
+
+
+@router.post("/hypotheses/{hypothesis_id}/revise", response_model=None)
+def revise(
+    hypothesis_id: int, session: SessionDep, settings: SettingsDep
+) -> ReviseResult | JSONResponse:
+    try:
+        with httpx.Client(timeout=TIMEOUT) as http:
+            return HypothesisService(session, settings.thresholds).revise(
+                hypothesis_id, open_gemini(settings, http)
+            )
+    except GeminiError as exc:
         return error_response(exc.http_status, exc.code, str(exc))
 
 

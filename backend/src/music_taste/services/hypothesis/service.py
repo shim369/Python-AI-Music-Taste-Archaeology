@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
@@ -21,16 +22,25 @@ from music_taste.database.models import (
     HypothesisStatus,
     RunStatus,
 )
+from music_taste.services.analysis.stats import Finding
 from music_taste.services.gemini.client import JsonModel
 from music_taste.services.gemini.errors import GeminiError, GeminiResponseError
-from music_taste.services.gemini.payload import BuiltPayload, build_payload
+from music_taste.services.gemini.payload import BuiltPayload, GeminiPayload, build_payload
 from music_taste.services.hypothesis.picks import JudgedRule, Pick, pick_tracks
 from music_taste.services.hypothesis.prompt import (
     MAX_HYPOTHESES,
+    MAX_REVISIONS,
     SYSTEM,
+    SYSTEM_REVISE,
+    Claim,
+    Draft,
     Drafts,
+    FailedClaim,
+    Outcome,
+    RevisionPayload,
     clean_genres,
     output_schema,
+    revision_prompt,
     user_prompt,
 )
 from music_taste.services.hypothesis.rules import Direction, Judgement, Metric, Rule, judge
@@ -45,10 +55,16 @@ _STATUS = {
 
 
 MIN_RATED = 3  # with reviewed tags, before Gemini is asked
+MAX_TRIED = 50
 
 
 class NotEnoughRatingsError(GeminiError):
     code = "not_enough_ratings"
+    http_status = 409
+
+
+class NotRefutedError(GeminiError):
+    code = "not_refuted"
     http_status = 409
 
 
@@ -65,6 +81,8 @@ class HypothesisView(BaseModel):
     genres: list[str]
     # Calculated from today's ratings, not the state when the hypothesis was made.
     judgement: Judgement
+    # Title of the refuted hypothesis that this one replaces.
+    revised_from: str | None
 
 
 class Preview(BaseModel):
@@ -79,6 +97,11 @@ class GenerateResult(BaseModel):
     known: int
     # Answers that named an unknown tag.
     dropped: int
+
+
+class ReviseResult(GenerateResult):
+    # New claims that the ratings refute already; they are not kept.
+    refuted: int
 
 
 @dataclass(frozen=True)
@@ -109,6 +132,7 @@ class HypothesisService:
             return []
         lib = self._load()
         views = []
+        titles = {row.id: row.title for row in self._rows(include_archived=True)}
         for row, rule in active:
             views.append(
                 HypothesisView(
@@ -123,6 +147,7 @@ class HypothesisService:
                     direction=rule.direction,
                     genres=list(rule.genres),
                     judgement=self._judge(rule, lib),
+                    revised_from=titles.get(row.revised_from_id or 0),
                 )
             )
         return views
@@ -151,6 +176,94 @@ class HypothesisService:
             raise NotEnoughRatingsError(
                 "仮説を立てるには、評価した曲にタグが1つ以上付いている必要があります。"
             )
+        run, drafts = self._ask(
+            llm,
+            lib,
+            payload,
+            system=SYSTEM,
+            prompt=user_prompt(payload),
+            schema=output_schema(payload),
+        )
+
+        # Ratings may have changed since the last run: keep a history for the older ones.
+        for row, rule in self._active():
+            self._record_check(run, row, self._judge(rule, lib))
+
+        stored = self._store(run, drafts[:MAX_HYPOTHESES], payload, lib)
+        return GenerateResult(created=stored.created, known=stored.known, dropped=stored.dropped)
+
+    def revise(self, hypothesis_id: int, llm: JsonModel) -> ReviseResult:
+        """Replace a hypothesis that the ratings refute with new ones from Gemini.
+
+        A proposal that today's ratings refute as well is not kept. The old hypothesis is
+        archived once there is a new one. As with `generate`, commit after a `GeminiError`.
+        """
+        lib = self._load()
+        found = next(((h, r) for h, r in self._active() if h.id == hypothesis_id), None)
+        if found is None:
+            raise NotFoundError(f"仮説が見つかりません: {hypothesis_id}")
+        old, rule = found
+        judgement = self._judge(rule, lib)
+        if judgement.verdict is not CheckVerdict.NOT_SUPPORTED or judgement.comparison is None:
+            raise NotRefutedError("この仮説は、いまの評価では外れていません。")
+
+        stats = self._preview(lib).built.payload
+        names = lib.tag_names
+        sent = {t.tag for t in stats.tags}
+
+        def claim(r: Rule) -> Claim | None:
+            tags = [names.get(i, "") for i in r.tag_ids]
+            if not sent.issuperset(tags):
+                return None  # deleted, withheld or left out of the totals
+            return Claim(tags=tags, metric=r.metric, direction=r.direction)
+
+        failed = claim(rule)
+        if failed is None:
+            raise NotRefutedError("この仮説のタグは Gemini に送れないため、立て直せません。")
+        no_difference = judgement.comparison.finding is Finding.NO_PRACTICAL_DIFFERENCE
+        outcome = Outcome.NO_DIFFERENCE if no_difference else Outcome.OPPOSITE
+        tried = [claim(r) for _, r in self._parsed(self._rows(include_archived=True))]
+        payload = RevisionPayload(
+            failed=FailedClaim(**failed.model_dump(), outcome=outcome),
+            tried=[c for c in tried if c is not None][:MAX_TRIED],
+            stats=stats,
+        )
+        run, drafts = self._ask(
+            llm,
+            lib,
+            payload,
+            system=SYSTEM_REVISE,
+            prompt=revision_prompt(payload),
+            schema=output_schema(stats, MAX_REVISIONS),
+        )
+        self._record_check(run, old, judgement)
+        stored = self._store(run, drafts[:MAX_REVISIONS], stats, lib, replaces=old)
+        if stored.created:
+            old.status = HypothesisStatus.ARCHIVED
+            self._session.flush()
+        return stored
+
+    def dismiss(self, hypothesis_id: int) -> None:
+        """Hide a hypothesis. It is kept so that the same claim is not proposed again."""
+        row = self._session.get(Hypothesis, hypothesis_id)
+        if row is None:
+            raise NotFoundError(f"仮説が見つかりません: {hypothesis_id}")
+        row.status = HypothesisStatus.ARCHIVED
+        self._session.flush()
+
+    # Helpers --------------------------------------------------------------
+
+    def _ask(
+        self,
+        llm: JsonModel,
+        lib: _Library,
+        payload: BaseModel,
+        *,
+        system: str,
+        prompt: str,
+        schema: dict[str, Any],
+    ) -> tuple[AnalysisRun, list[Draft]]:
+        """Sends one request and records it."""
         run = AnalysisRun(
             kind=AnalysisKind.AI,
             status=RunStatus.ERROR,
@@ -161,10 +274,8 @@ class HypothesisService:
         )
         self._session.add(run)
         try:
-            run.llm_raw_response = llm.generate_json(
-                system=SYSTEM, prompt=user_prompt(payload), schema=output_schema(payload)
-            )
-            drafts = Drafts.model_validate_json(run.llm_raw_response).hypotheses[:MAX_HYPOTHESES]
+            run.llm_raw_response = llm.generate_json(system=system, prompt=prompt, schema=schema)
+            drafts = Drafts.model_validate_json(run.llm_raw_response).hypotheses
         except GeminiError as exc:
             run.error_message = str(exc)
             raise
@@ -174,14 +285,21 @@ class HypothesisService:
                 "Gemini の答えを読み取れませんでした。もう一度試してください。"
             ) from None
         run.status = RunStatus.OK
+        return run, drafts
 
-        # Ratings may have changed since the last run: keep a history for the older ones.
-        for row, rule in self._active():
-            self._record_check(run, row, self._judge(rule, lib))
-
+    def _store(
+        self,
+        run: AnalysisRun,
+        drafts: Sequence[Draft],
+        payload: GeminiPayload,
+        lib: _Library,
+        *,
+        replaces: Hypothesis | None = None,
+    ) -> ReviseResult:
+        """Keeps the claims that are new, each with a first check."""
         ids = {t.tag: next(x.id for x in lib.tags if x.name == t.tag) for t in payload.tags}
         seen = {rule.key for _, rule in self._parsed(self._rows(include_archived=True))}
-        created = known = dropped = 0
+        created = known = dropped = refuted = 0
         for draft in drafts:
             names = list(dict.fromkeys(draft.tags))
             if any(name not in ids for name in names):
@@ -197,29 +315,24 @@ class HypothesisService:
                 known += 1
                 continue
             seen.add(rule.key)
+            judgement = self._judge(rule, lib)
+            if replaces is not None and judgement.verdict is CheckVerdict.NOT_SUPPORTED:
+                refuted += 1
+                continue
             row = Hypothesis(
                 source=HypothesisSource.AI,
                 analysis_run=run,
+                revised_from_id=replaces.id if replaces else None,
                 title=draft.title,
                 description=draft.description,
                 uncertainty_note=draft.uncertainty or None,
                 rule=rule.model_dump(mode="json"),
             )
             self._session.add(row)
-            self._record_check(run, row, self._judge(rule, lib))
+            self._record_check(run, row, judgement)
             created += 1
         self._session.flush()
-        return GenerateResult(created=created, known=known, dropped=dropped)
-
-    def dismiss(self, hypothesis_id: int) -> None:
-        """Hide a hypothesis. It is kept so that the same claim is not proposed again."""
-        row = self._session.get(Hypothesis, hypothesis_id)
-        if row is None:
-            raise NotFoundError(f"仮説が見つかりません: {hypothesis_id}")
-        row.status = HypothesisStatus.ARCHIVED
-        self._session.flush()
-
-    # Helpers --------------------------------------------------------------
+        return ReviseResult(created=created, known=known, dropped=dropped, refuted=refuted)
 
     def _load(self) -> _Library:
         library = LibraryService(self._session)

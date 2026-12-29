@@ -368,6 +368,10 @@ class Hypothesis(Base):
     analysis_run_id: Mapped[int | None] = mapped_column(
         ForeignKey("analysis_runs.id", ondelete="SET NULL"), index=True
     )
+    # The refuted hypothesis that this one replaces.
+    revised_from_id: Mapped[int | None] = mapped_column(
+        ForeignKey("hypotheses.id", ondelete="SET NULL"), index=True
+    )
     title: Mapped[str] = mapped_column(String(300))
     description: Mapped[str] = mapped_column(Text)
     # Machine-checkable rule; None when the AI produced something Python cannot evaluate.

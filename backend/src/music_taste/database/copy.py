@@ -63,7 +63,8 @@ def _count(conn: Connection, table: Table) -> int:
 
 def _copy_table(src: Connection, dst: Connection, table: Table) -> int:
     total = 0
-    result = src.execute(select(table)).mappings()
+    # Oldest first: a hypothesis may point to an earlier row of its own table.
+    result = src.execute(select(table).order_by(*table.primary_key.columns)).mappings()
     while batch := result.fetchmany(BATCH_SIZE):
         dst.execute(insert(table), [dict(row) for row in batch])
         total += len(batch)
