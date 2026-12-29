@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { TasteReport } from "./api";
-import { buildTracks, monthLabel, pct, playhead, points, progressForTrack } from "./tracklist";
+import { buildTracks, monthLabel, pct, points } from "./tracklist";
 
 const rate = (k: number, n: number) => ({ n, k, rate: n ? k / n : null, ci_low: n ? 0.4 : null, ci_high: n ? 0.68 : null });
 
@@ -62,20 +62,6 @@ describe("buildTracks", () => {
     expect(tracks[1].detail).toEqual(["好き率 68%（それ以外 53%）", "n=25・95%区間 +3pt〜+25pt"]);
     expect(tracks[4].detail[1]).toBe("はっきりした差はまだない");
     expect(tracks[5].fromSpotify).toBe(true);
-  });
-});
-
-describe("playhead", () => {
-  it("drops the needle first, then walks through the tracks", () => {
-    expect(playhead(0, 4)).toEqual({ dropped: 0, play: 0, index: -1 });
-    expect(playhead(0.12, 4).index).toBe(-1);
-    expect(playhead(0.13, 4).index).toBe(0);
-    expect(playhead(0.99, 4).index).toBe(3);
-    expect(playhead(1, 4).index).toBe(3);
-    expect(playhead(0.5, 0).index).toBe(-1);
-  });
-
-  it("jumps to the middle of a track", () => {
-    for (let i = 0; i < 5; i++) expect(playhead(progressForTrack(i, 5), 5).index).toBe(i);
+    expect(tracks.map((t) => t.song?.from ?? "liked")).toEqual(["liked", "tag", "ids", "unrated", "liked", "artist"]);
   });
 });

@@ -7,7 +7,7 @@ export const PIVOT = { x: 3.2, z: -2.1 };
 export const ARM_LENGTH = 4.0;
 export const GROOVE_OUTER = 2.55;
 export const GROOVE_INNER = 1.05;
-export const REST_RADIUS = 3.35; // needle parked just off the record
+export const REST_RADIUS = 3.85; // needle parked just off the record
 export const PROGRESS_RADIUS = 3.15;
 
 // Yaw (rotation about +y) of a tonearm pointing along local +x that puts the stylus
@@ -25,4 +25,16 @@ export function armYaw(radius: number): number {
 // Where the stylus ends up for a given yaw (same convention as three.js).
 export function stylus(yaw: number): { x: number; z: number } {
   return { x: PIVOT.x + Math.cos(yaw) * ARM_LENGTH, z: PIVOT.z - Math.sin(yaw) * ARM_LENGTH };
+}
+
+// Radius of a position on the record, 0 = outer groove, 1 = inner groove.
+export function grooveRadius(groove: number): number {
+  return GROOVE_OUTER + (GROOVE_INNER - GROOVE_OUTER) * groove;
+}
+
+// The track (0-based, within one side of `count` tracks) whose grooves lie at a radius.
+// The rim counts as the first track and the label as the last one.
+export function bandAt(radius: number, count: number): number {
+  const groove = (radius - GROOVE_OUTER) / (GROOVE_INNER - GROOVE_OUTER);
+  return Math.min(count - 1, Math.max(0, Math.floor(groove * count)));
 }

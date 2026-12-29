@@ -133,46 +133,83 @@ button {
 /* Turntable home --------------------------------------------------------- */
 
 .turntable-scroll {
+  --side: var(--red);
   position: relative;
+  margin-top: -84px; /* the stage starts under the transparent header */
+}
+
+.turntable-scroll.is-side-b {
+  --side: var(--blue);
 }
 
 .turntable-stage {
   position: sticky;
   top: 0;
   height: 100vh;
-  min-height: 560px;
+  height: 100svh;
+  min-height: 600px;
+  overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(320px, 520px) 1fr;
-  gap: clamp(16px, 3vw, 48px);
-  align-items: center;
-  padding: 72px clamp(20px, 4vw, 64px) 32px;
+  grid-template: ". deck" 1fr "title deck" auto "transport deck" auto "sides deck" auto "space deck" 1fr / minmax(320px, 480px) 1fr;
+  column-gap: clamp(8px, 2vw, 32px);
+  padding: 84px 0 28px clamp(20px, 4vw, 64px);
+}
+
+.sleeve-title {
+  grid-area: title;
 }
 
 .kicker {
-  margin: 0 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 18px;
   color: var(--red);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.25em;
 }
 
-.liner h1 {
+.kicker::before {
+  content: "";
+  width: 28px;
+  border-top: 2px solid currentColor;
+}
+
+.sleeve-title h1 {
   margin: 0;
   font-family: var(--serif);
-  font-size: clamp(30px, 3.4vw, 48px);
-  line-height: 1.3;
+  font-size: clamp(31px, 3.2vw, 47px);
+  line-height: 1.34;
   font-weight: 700;
+  white-space: nowrap;
 }
 
-.liked-player {
-  margin: 18px 0 0;
+/* Cue button, Spotify player, skip */
+
+.transport {
+  grid-area: transport;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  margin: 26px 0 0;
 }
 
-.liked-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 8px;
+p.transport {
+  display: block;
+}
+
+.transport .form-error,
+.transport .visually-hidden {
+  grid-column: 1 / -1;
+}
+
+.liked-embed {
+  min-height: 80px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  transition: box-shadow 0.4s;
 }
 
 .liked-embed iframe {
@@ -180,30 +217,146 @@ button {
   border-radius: 12px;
 }
 
-.lead {
-  margin: 18px 0 36px;
-  color: var(--sub);
-  font-size: 15px;
+.cue {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background:
+    conic-gradient(var(--side) calc(var(--song, 0) * 360deg), color-mix(in srgb, var(--ink) 18%, transparent) 0) border-box,
+    var(--paper);
+  cursor: pointer;
+}
+
+.cue::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: background 0.3s;
+}
+
+.cue:hover::before,
+.is-playing .cue::before,
+.is-waiting .cue::before {
+  background: var(--side);
+}
+
+.cue:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Two bars that morph between a triangle and a pause sign. */
+.cue-icon {
+  position: relative;
+  display: flex;
+  width: 20px;
+  height: 22px;
+}
+
+.cue-icon i {
+  flex: 1;
+  background: var(--paper);
+  transition: clip-path 0.3s;
+}
+
+.cue-icon i:first-child {
+  clip-path: polygon(20% 0, 102% 25%, 102% 75%, 20% 100%);
+}
+
+.cue-icon i:last-child {
+  clip-path: polygon(0 25%, 100% 50%, 100% 50%, 0 75%);
+}
+
+.is-playing .cue-icon i:first-child {
+  clip-path: polygon(10% 0, 70% 0, 70% 100%, 10% 100%);
+}
+
+.is-playing .cue-icon i:last-child {
+  clip-path: polygon(30% 0, 90% 0, 90% 100%, 30% 100%);
+}
+
+.skip {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.skip span {
+  width: 18px;
+  height: 16px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 78% 50%, 78% 0, 100% 0, 100% 100%, 78% 100%, 78% 50%, 0 100%);
+  transition: transform 0.2s;
+}
+
+.skip:not(:disabled):hover span {
+  transform: translateX(3px);
+}
+
+.skip:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* The needle is down but the browser waits for a tap: the button calls for it. */
+.is-waiting .cue::after,
+.is-stuck .liked-embed {
+  animation: call 1.5s ease-out infinite;
+}
+
+.cue::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+@keyframes call {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--side) 60%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 20px transparent;
+  }
+}
+
+/* Track list */
+
+.sides {
+  grid-area: sides;
+  margin-top: 14px;
 }
 
 .side h2 {
   display: flex;
   align-items: center;
   gap: 18px;
-  margin: 22px 0 6px;
+  margin: 18px 0 4px;
   color: var(--red);
   font-size: 12px;
   letter-spacing: 0.25em;
+}
+
+.side-b h2 {
+  color: var(--blue);
 }
 
 .side h2::after {
   content: "";
   flex: 1;
   border-top: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
-}
-
-.side h2.side-b {
-  color: var(--blue);
 }
 
 .side ol {
@@ -213,23 +366,73 @@ button {
 }
 
 .track {
+  position: relative;
   display: grid;
-  grid-template-columns: 40px auto 1fr auto;
+  grid-template-columns: 34px minmax(0, auto) minmax(12px, 1fr) auto;
   align-items: baseline;
   gap: 10px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 8px 10px 8px 0;
   border: 0;
   background: none;
   text-align: left;
   cursor: pointer;
   font-size: 15px;
+  transition:
+    color 0.3s,
+    padding 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.track::before,
+.track::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--side);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.track::before {
+  opacity: 0.22;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.track::after {
+  transition: transform 0.25s linear;
+}
+
+.track:hover,
+.track.current {
+  padding-left: 10px;
+}
+
+.track.current {
+  color: var(--side);
+}
+
+.track.current::before {
+  transform: scaleX(1);
+}
+
+.track.current::after {
+  transform: scaleX(var(--song, 0));
 }
 
 .track .no {
+  position: relative;
   color: var(--mid);
   font-size: 13px;
   font-weight: 700;
+}
+
+.track .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .track .dots {
@@ -239,44 +442,100 @@ button {
 
 .track .value {
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.track.current {
-  background: color-mix(in srgb, var(--red) 9%, transparent);
-  color: var(--red);
-}
-
-.track.current .no,
 .track.current .name {
-  color: var(--red);
   font-weight: 700;
 }
+
+.track.current .no {
+  color: inherit;
+}
+
+.eq {
+  position: absolute;
+  left: 0;
+  bottom: 1px;
+  display: none;
+  align-items: flex-end;
+  gap: 3px;
+  height: 14px;
+}
+
+.eq i {
+  width: 3px;
+  height: 100%;
+  background: currentColor;
+  transform: scaleY(0.2);
+  transform-origin: bottom;
+}
+
+.is-playing .track.current .eq {
+  display: flex;
+}
+
+.is-playing .track.current .no-text {
+  opacity: 0;
+}
+
+.is-playing .eq i {
+  animation: eq 0.9s ease-in-out infinite alternate;
+}
+
+.is-playing .eq i:nth-child(2) {
+  animation-duration: 0.62s;
+}
+
+.is-playing .eq i:nth-child(3) {
+  animation-duration: 0.76s;
+}
+
+@keyframes eq {
+  from {
+    transform: scaleY(0.2);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* Deck */
 
 .deck {
+  grid-area: deck;
   position: relative;
-  height: 100%;
-  min-height: 360px;
+  align-self: stretch;
+  height: calc(100vh - 112px);
+  height: calc(100svh - 112px);
+  min-height: 460px;
 }
 
-.position {
+/* The finding of the current track, printed large behind the player. */
+.deck-figure {
   position: absolute;
-  right: 18%;
-  bottom: 30%;
+  top: -1%;
+  left: 2%;
   margin: 0;
-  color: var(--red);
-  font-size: 12px;
+  color: color-mix(in srgb, var(--side) 15%, var(--paper));
+  font-family: var(--serif);
+  font-size: clamp(120px, 19vw, 300px);
   font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  animation: figure 0.9s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.scroll-hint {
-  position: absolute;
-  left: 50%;
-  bottom: 6%;
-  transform: translateX(-50%);
-  margin: 0;
-  color: var(--sub);
-  font-size: 13px;
-  letter-spacing: 0.1em;
+@keyframes figure {
+  from {
+    opacity: 0;
+    transform: translateY(0.18em);
+  }
+}
+
+.deck > div {
+  position: relative;
 }
 
 .no-webgl {
@@ -285,6 +544,62 @@ button {
   height: 100%;
   margin: 0;
   color: var(--sub);
+}
+
+/* A needle running down a groove: the page moves this way. */
+.scroll-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 2px;
+  height: 64px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  opacity: 0;
+  transition: opacity 0.6s;
+  pointer-events: none;
+}
+
+.is-parked .scroll-cue {
+  opacity: 1;
+}
+
+.scroll-cue i {
+  position: absolute;
+  left: -4px;
+  top: 0;
+  width: 10px;
+  height: 16px;
+  background: var(--red);
+  clip-path: polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%);
+  animation: descend 2.6s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+}
+
+@keyframes descend {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  20% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(50px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(50px);
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .status {
@@ -307,51 +622,81 @@ button {
 
 @media (max-width: 900px) {
   .turntable-stage {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
-    align-items: start;
-    padding-top: 64px;
-    gap: 8px;
+    grid-template: "title" auto "deck" minmax(0, 1fr) "transport" auto "sides" auto / minmax(0, 1fr);
+    align-content: stretch;
+    min-height: 560px;
+    padding: 88px 20px 14px;
   }
 
-  .liner h1 {
-    font-size: 26px;
-  }
-
-  /* The turntable needs the height; the hint under it already says to scroll. */
-  .liner .kicker,
-  .liner .lead {
+  .kicker {
     display: none;
   }
 
-  .liked-player {
-    margin-top: 8px;
-  }
-
-  .liked-controls {
-    margin-bottom: 6px;
-  }
-
-  .liked-controls button {
-    padding: 6px 12px;
-    font-size: 13px;
-  }
-
-  .side h2 {
-    margin: 10px 0 2px;
-  }
-
-  .track {
-    padding: 4px 8px;
-    font-size: 14px;
+  .sleeve-title h1 {
+    font-size: clamp(24px, 7vw, 32px);
+    line-height: 1.28;
   }
 
   .deck {
+    height: auto;
     min-height: 0;
+    margin: 0 -20px;
   }
 
-  .position {
-    display: none;
+  .deck-figure {
+    top: 0;
+    left: auto;
+    right: 16px;
+    font-size: 30vw;
+  }
+
+  .transport {
+    margin-top: 4px;
+    gap: 10px;
+  }
+
+  .cue {
+    width: 54px;
+    height: 54px;
+  }
+
+  .skip {
+    width: 36px;
+  }
+
+  .sides {
+    margin-top: 2px;
+  }
+
+  .side h2 {
+    margin: 8px 0 0;
+  }
+
+  .track {
+    padding: 5px 8px 5px 0;
+    font-size: 14px;
+  }
+
+  .scroll-cue {
+    height: 44px;
+  }
+
+  @keyframes descend {
+    0% {
+      opacity: 0;
+      transform: translateY(0);
+    }
+    20% {
+      opacity: 1;
+    }
+    75% {
+      opacity: 1;
+      transform: translateY(30px);
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(30px);
+    }
   }
 }
 
@@ -906,5 +1251,21 @@ td.name {
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto !important;
+  }
+
+  .turntable-scroll *,
+  .turntable-scroll *::before,
+  .turntable-scroll *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .is-waiting .cue::after,
+  .is-stuck .liked-embed {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--side) 45%, transparent);
+  }
+
+  .is-playing .eq i {
+    transform: scaleY(0.7);
   }
 }
