@@ -1,14 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import Page from "@/components/Page";
 import type { JukeboxState } from "@/components/Jukebox";
 import { api, type MonthDetail, type MonthlyTaste } from "@/lib/api";
 import { rackWindow } from "@/lib/jukebox";
 import { labelColor, SPOTIFY_ATTRIBUTION, VERDICT_LABELS } from "@/lib/labels";
-import { monthLabel, pct } from "@/lib/tracklist";
+import { monthLabel } from "@/lib/tracklist";
 import { useLoad, usePrefersReducedMotion, useWebGL } from "@/lib/useLoad";
 
 const Jukebox = dynamic(() => import("@/components/Jukebox"), { ssr: false });
@@ -16,7 +16,7 @@ const Jukebox = dynamic(() => import("@/components/Jukebox"), { ssr: false });
 const LIFT_MS = 900;
 
 function defaultMonth(months: MonthlyTaste[]): number {
-  for (let i = months.length - 1; i >= 0; i--) if (months[i].like_rate.n > 0) return i;
+  for (let i = months.length - 1; i >= 0; i--) if (months[i].track_ids.length > 0) return i;
   return months.length - 1;
 }
 
@@ -42,7 +42,7 @@ export default function MonthsPage() {
       const month = months[index];
       const play = () => {
         state.current = { ...state.current, stage: "playing" };
-        if (month.like_rate.n === 0) return;
+        if (month.track_ids.length === 0) return;
         api
           .month(month.month)
           .then(setDetail)
@@ -59,11 +59,6 @@ export default function MonthsPage() {
   }, [months, selected, choose]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
-
-  const scale = useMemo(() => {
-    const rates = (months ?? []).map((m) => m.like_rate.rate).filter((r): r is number => r !== null);
-    return { min: Math.min(...rates), max: Math.max(...rates) };
-  }, [months]);
 
   if (error) return <Page kicker="LINER NOTES · JUKEBOX" title="月ごとの盤"><p className="status" role="alert">{error}</p></Page>;
   if (!months) return <Page kicker="LINER NOTES · JUKEBOX" title="月ごとの盤"><p className="status">読み込み中…</p></Page>;
@@ -82,7 +77,7 @@ export default function MonthsPage() {
     <Page
       kicker="LINER NOTES · JUKEBOX"
       title="月ごとの盤を、選んでかける。"
-      lead="ラベルの赤が濃いほど、その月に初めて評価した曲の好き率が高い月です。盤をクリックするか、下の月を選んでください。"
+      lead="その月に初めて評価した曲が、1枚の盤になっています。盤をクリックするか、下の月を選んでください。"
       footer={detail && detail.tracks.some((t) => t.track.metadata_source === "spotify") ? SPOTIFY_ATTRIBUTION : undefined}
     >
       <section className="jukebox">
@@ -92,26 +87,12 @@ export default function MonthsPage() {
         }}>
           {webgl ? (
             <Jukebox
-              records={shown.map((m) => ({ key: m.month, label: labelColor(m.like_rate.rate, scale.min, scale.max) }))}
+              records={shown.map((m) => ({ key: m.month, label: labelColor(m.track_ids.length) }))}
               state={state}
               onPick={(slot) => choose(window_.start + slot)}
             />
           ) : (
             <p className="no-webgl">このブラウザでは3D表示が使えないため、月の一覧だけを表示しています。</p>
-          )}
-          {current && (
-            <div className="note-card jukebox-card" aria-live="polite">
-              <p className="note-title">
-                {monthLabel(current.month)}の盤 好き率 {pct(current.like_rate.rate)}
-              </p>
-              <p>
-                n={current.like_rate.n}
-                {current.like_rate.ci_low !== null && `・95%区間 ${pct(current.like_rate.ci_low)}〜${pct(current.like_rate.ci_high)}`}
-              </p>
-              <p>
-                好き {current.n_like}・普通 {current.n_neutral}・好きではない {current.n_dislike}
-              </p>
-            </div>
           )}
         </div>
         <div className="month-picker" role="listbox" aria-label="月" tabIndex={0} onKeyDown={(e) => {
@@ -127,7 +108,7 @@ export default function MonthsPage() {
               className={i === selected ? "month on" : "month"}
               onClick={() => choose(i)}
             >
-              <span className="swatch" style={{ background: labelColor(m.like_rate.rate, scale.min, scale.max) }} />
+              <span className="swatch" style={{ background: labelColor(m.track_ids.length) }} />
               <span>{Number(m.month.slice(5))}月</span>
               <span className="small">{m.month.slice(0, 4)}</span>
             </button>
@@ -137,12 +118,13 @@ export default function MonthsPage() {
 
       {current && (
         <section className="month-tracks">
-          <h2 className="section-title">
+          <h2 className="section-title" aria-live="polite">
             {monthLabel(current.month)}の曲目
+            {current.track_ids.length > 0 && <span className="count">{current.track_ids.length}曲</span>}
           </h2>
-          {current.like_rate.n === 0 && <p className="meta">この月に初めて評価した曲はありません。</p>}
+          {current.track_ids.length === 0 && <p className="meta">この月に初めて評価した曲はありません。</p>}
           {detailError && <p className="form-error">{detailError}</p>}
-          {current.like_rate.n > 0 && !detail && !detailError && <p className="meta">盤をのせています…</p>}
+          {current.track_ids.length > 0 && !detail && !detailError && <p className="meta">盤をのせています…</p>}
           {detail && (
             <ol className="tracklist">
               {detail.tracks.map(({ track, verdict_then }, i) => (

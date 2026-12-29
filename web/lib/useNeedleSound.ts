@@ -18,7 +18,7 @@ const SLOW_MS = 5000; // the same once the page has been clicked; loading may ju
 const FALSE_START_MS = 1500; // a player that stops this soon was stopped by the browser, not by a person
 
 interface Options {
-  songs: Song[][]; // per record track, see songsForTracks
+  songs: Song[][]; // per record track, see pressRecord
   index: number; // track under the needle, -1 = needle up
   onStartedElsewhere: (index: number) => void; // someone pressed play inside the Spotify player
 }
@@ -33,6 +33,7 @@ export interface NeedleSound {
   stuck: boolean; // even a tap did not start it: only the Spotify player's own button can
   lifted: boolean; // paused: the arm hovers over its groove
   song: Song | null;
+  songAt: (track: number) => Song | null; // the song now on a record track
   position: RefObject<number>; // 0..1 within the song
   pause: () => void;
   resume: () => void;
@@ -201,6 +202,7 @@ export function useNeedleSound({ songs, index, onStartedElsewhere }: Options): N
     stuck,
     lifted,
     song,
+    songAt: pick,
     position,
     pause: useCallback(() => setLiftedAt(now.current.index), []),
     resume: useCallback(() => setLiftedAt(null), []),

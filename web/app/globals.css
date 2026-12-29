@@ -342,10 +342,6 @@ button {
   margin: 26px 0 0;
 }
 
-p.transport {
-  display: block;
-}
-
 .transport .form-error,
 .transport .visually-hidden {
   grid-column: 1 / -1;
@@ -586,16 +582,26 @@ p.transport {
   transform: translateY(-4px);
 }
 
-.track .value {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.track .artist {
+  margin-left: 6px;
+  color: var(--mid);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.track .theme {
+  color: var(--sub);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .track.current .name {
   font-weight: 700;
 }
 
-.track.current .no {
+.track.current .no,
+.track.current .artist,
+.track.current .theme {
   color: inherit;
 }
 
@@ -657,7 +663,7 @@ p.transport {
   min-height: 460px;
 }
 
-/* The finding of the current track, printed large behind the player. */
+/* The number of the current track, printed large behind the player. */
 .deck-figure {
   position: absolute;
   top: -1%;
@@ -1254,6 +1260,40 @@ button:disabled {
   text-align: right;
 }
 
+.findings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 720px;
+}
+
+.findings li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+
+.findings .name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.findings .value {
+  flex: none;
+  color: var(--sub);
+}
+
+.findings .higher {
+  font-weight: 700;
+}
+
+.findings .higher .value {
+  color: var(--red);
+}
+
 .scroll {
   overflow-x: auto;
 }
@@ -1299,11 +1339,11 @@ td.name {
   margin-top: 16px;
 }
 
-.jukebox-card {
-  left: auto;
-  right: 2%;
-  top: 6%;
-  bottom: auto;
+.month-tracks .count {
+  margin-left: 12px;
+  color: var(--sub);
+  font-size: 14px;
+  font-weight: 400;
 }
 
 .month-picker {
@@ -1385,12 +1425,6 @@ td.name {
 
   .bar-row {
     grid-template-columns: 80px minmax(0, 1fr) 110px;
-  }
-
-  .jukebox-card {
-    right: 2%;
-    top: 2%;
-    min-width: 0;
   }
 }
 

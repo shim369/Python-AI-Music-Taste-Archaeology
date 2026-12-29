@@ -3,20 +3,18 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { TrackSummary } from "@/lib/api";
+import type { Song, Track } from "@/lib/songs";
 import type { PlaybackUpdate } from "@/lib/spotifyEmbed";
-import type { Track } from "@/lib/tracklist";
 import TurntableHome from "./TurntableHome";
 
 vi.mock("next/dynamic", () => ({ default: () => () => <div data-testid="turntable" /> }));
 
+const song = (id: string, artists = "歌手B"): Song => ({ uri: `spotify:track:${id}`, title: `曲${id}`, artists });
 const tracks: Track[] = [
-  { no: "A1", side: "A", title: "好き率", value: "54%", detail: ["評価した56曲のうち30曲が「好き」"] },
-  { no: "A2", side: "A", title: "評価待ち", value: "64曲", detail: ["まだ評価していない曲", "評価すると分析が増えます"], song: { from: "unrated" } },
-  { no: "B1", side: "B", title: "歌手A", value: "83%", detail: ["評価した6曲の好き率"], fromSpotify: true, song: { from: "artist", name: "歌手A" } },
+  { no: "A1", side: "A", label: "好きな曲", songs: [song("aaa"), song("ddd")] },
+  { no: "A2", side: "A", label: "評価待ち", songs: [song("ccc")] },
+  { no: "B1", side: "B", label: "好きなアーティスト", songs: [song("bbb", "歌手A")] },
 ];
-const song = (id: string, artist = "歌手B") =>
-  ({ title: `曲${id}`, artists: [artist], tags: [], spotify_url: `https://open.spotify.com/track/${id}` }) as unknown as TrackSummary;
 
 let update: (e: PlaybackUpdate) => void;
 const player = {
@@ -48,7 +46,6 @@ function setActivated(value: boolean) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
-  vi.spyOn(Math, "random").mockReturnValue(0.99); // keeps the songs in their given order
   // jsdom has no WebGL; the page then shows the track list alone.
   HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue(null) as never;
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -64,8 +61,8 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function render({ liked = [] as TrackSummary[], unrated = [] as TrackSummary[] } = {}) {
-  await act(async () => root.render(<TurntableHome tracks={tracks} liked={liked} unrated={unrated} />));
+async function render() {
+  await act(async () => root.render(<TurntableHome tracks={tracks} />));
   await act(async () => window.onSpotifyIframeApiReady?.({ createController } as never));
 }
 
@@ -78,10 +75,11 @@ const section = () => container.querySelector("section") as HTMLElement;
 describe("TurntableHome", () => {
   it("lists both sides without any words on how to use it", async () => {
     setReducedMotion(false);
-    await render({ liked: [song("aaa")] });
+    await render();
 
     expect([...container.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["SIDE A", "SIDE B"]);
-    expect(rows()).toHaveLength(3);
+    expect([...rows()].map((r) => r.textContent)).toEqual(["A1曲aaa 歌手B好きな曲", "A2曲ccc 歌手B評価待ち", "B1曲bbb 歌手A好きなアーティスト"]);
+    expect(container.textContent).not.toMatch(/好き率|%|pt/);
     expect(container.textContent).not.toMatch(/スクロール|再生位置|次の曲目/);
     expect(section().className).toContain("is-parked");
     expect(section().style.height).toBe("500vh");
@@ -90,7 +88,7 @@ describe("TurntableHome", () => {
 
   it("stays silent until the needle is put on a track, with reduced motion too", async () => {
     setReducedMotion(true);
-    await render({ liked: [song("aaa")] });
+    await render();
     await sleep(5000);
     expect(container.querySelector("[aria-current]")).toBeNull();
     expect(player.resume).not.toHaveBeenCalled();
@@ -99,7 +97,7 @@ describe("TurntableHome", () => {
 
   it("plays the song of the track the needle lands on, and stops when it is lifted", async () => {
     setReducedMotion(true);
-    await render({ liked: [song("aaa"), song("bbb", "歌手A")], unrated: [song("ccc")] });
+    await render();
 
     await act(async () => rows()[2].click());
     await sleep(400);
@@ -108,7 +106,7 @@ describe("TurntableHome", () => {
     expect(player.resume).toHaveBeenCalledTimes(1);
     await report(false);
     expect(section().className).toContain("is-playing");
-    expect(container.querySelector("[role=status]")?.textContent).toBe("B1 歌手A: 曲bbb を再生中");
+    expect(container.querySelector("[role=status]")?.textContent).toBe("B1 曲bbb を再生中");
 
     await act(async () => cue().click());
     expect(player.pause).toHaveBeenCalledTimes(1);
@@ -126,7 +124,7 @@ describe("TurntableHome", () => {
 
   it("skips the songs in between when the needle only passes over them", async () => {
     setReducedMotion(true);
-    await render({ liked: [song("aaa"), song("bbb", "歌手A")], unrated: [song("ccc")] });
+    await render();
     await act(async () => rows()[0].click());
     await sleep(100);
     await act(async () => rows()[1].click());
@@ -140,7 +138,7 @@ describe("TurntableHome", () => {
   it("shows that sound is waiting when the browser blocks it, and starts on the next tap", async () => {
     setReducedMotion(true);
     setActivated(false);
-    await render({ liked: [song("aaa")] });
+    await render();
     await act(async () => rows()[0].click());
     await sleep(1600);
     expect(section().className).toContain("is-waiting");
@@ -155,7 +153,7 @@ describe("TurntableHome", () => {
 
   it("points at the Spotify player when even a tap does not start it", async () => {
     setReducedMotion(true);
-    await render({ liked: [song("aaa")] });
+    await render();
     await act(async () => rows()[0].click());
     await sleep(5400);
     await act(async () => void document.body.dispatchEvent(new Event("pointerup", { bubbles: true })));
@@ -165,7 +163,7 @@ describe("TurntableHome", () => {
 
   it("lifts the needle when the song is paused inside the Spotify player", async () => {
     setReducedMotion(true);
-    await render({ liked: [song("aaa")] });
+    await render();
     await act(async () => rows()[0].click());
     await sleep(400);
     await report(false);
@@ -175,25 +173,17 @@ describe("TurntableHome", () => {
     expect(rows()[0].getAttribute("aria-current")).toBe("true");
   });
 
-  it("moves to another song on request", async () => {
+  it("moves to another song on request, and the line shows it", async () => {
     setReducedMotion(true);
-    await render({ liked: [song("aaa"), song("bbb")] });
+    await render();
     const skip = container.querySelector<HTMLButtonElement>("button.skip")!;
     expect(skip.disabled).toBe(true);
     await act(async () => rows()[0].click());
     await sleep(400);
     await report(false);
-    const before = createController.mock.calls[0][1].uri;
     await act(async () => skip.click());
     await sleep(400);
-    expect(player.loadUri).toHaveBeenCalledTimes(1);
-    expect(player.loadUri.mock.calls[0][0]).not.toBe(before);
-  });
-
-  it("offers rating instead of a player when no song can be played", async () => {
-    setReducedMotion(false);
-    await render();
-    expect(container.querySelector("button.cue")).toBeNull();
-    expect(container.querySelector('a[href="/queue"]')).not.toBeNull();
+    expect(player.loadUri).toHaveBeenLastCalledWith("spotify:track:ddd");
+    expect(rows()[0].textContent).toContain("曲ddd");
   });
 });

@@ -2,7 +2,6 @@
 // calculates them; nothing here interprets what Gemini wrote.
 
 import type { CheckVerdict, Hypothesis } from "./api";
-import { pct } from "./tracklist";
 
 export const CHECK_LABELS: Record<CheckVerdict, string> = {
   supported: "当たり",
@@ -11,15 +10,13 @@ export const CHECK_LABELS: Record<CheckVerdict, string> = {
   not_evaluable: "判定できない",
 };
 
-export function metricValue(h: Pick<Hypothesis, "metric">, value: number | null): string {
-  if (value === null) return "—";
-  return h.metric === "like_rate" ? pct(value) : `${value.toFixed(1)}点`;
+export function scoreText(mean: number | null): string {
+  return mean === null ? "—" : `${mean.toFixed(1)}点`;
 }
 
-// Bar length in percent: rates run from 0 to 1, scores from 1 to 5.
-export function barWidth(h: Pick<Hypothesis, "metric">, value: number | null): number {
-  if (value === null) return 0;
-  return Math.round((h.metric === "like_rate" ? value : (value - 1) / 4) * 100);
+// Bar length in percent for a mean score, which runs from 1 to 5.
+export function scoreWidth(mean: number | null): number {
+  return mean === null ? 0 : Math.round(((mean - 1) / 4) * 100);
 }
 
 // How many more ratings each group needs before the hypothesis can be judged.

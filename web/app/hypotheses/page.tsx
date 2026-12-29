@@ -9,7 +9,7 @@ import GenreDiscovery from "@/components/GenreDiscovery";
 import Page from "@/components/Page";
 import PickList from "@/components/PickList";
 import { api, type HypothesesState, type Hypothesis } from "@/lib/api";
-import { barWidth, CHECK_LABELS, genreSeeds, metricValue, missingRatings } from "@/lib/hypotheses";
+import { CHECK_LABELS, genreSeeds, missingRatings, scoreText, scoreWidth } from "@/lib/hypotheses";
 import { SPOTIFY_ATTRIBUTION } from "@/lib/labels";
 import { useAction, useLoad } from "@/lib/useLoad";
 
@@ -54,7 +54,7 @@ export default function HypothesesPage() {
         <>
           <h2 className="section-title">次に聴く曲</h2>
           {!picks.data.from_hypotheses && picks.data.picks.length > 0 && (
-            <p className="meta small">仮説がまだないので、タグごとの好き率から選んでいます。</p>
+            <p className="meta small">仮説がまだないので、好きになりやすいタグから選んでいます。</p>
           )}
           <PickList
             report={picks.data}
@@ -122,6 +122,7 @@ function Generate({ state, busy, onGenerate }: { state: HypothesesState; busy: b
 function HypothesisCard({ no, hypothesis: h, busy, onDismiss }: { no: string; hypothesis: Hypothesis; busy: boolean; onDismiss: () => void }) {
   const { verdict, comparison, value_with, value_without } = h.judgement;
   const missing = missingRatings(h);
+  const tags = h.tags.map((t) => `#${t}`).join(" ");
   return (
     <li className={`hypothesis ${verdict}`}>
       <div className="hypothesis-head">
@@ -129,10 +130,15 @@ function HypothesisCard({ no, hypothesis: h, busy, onDismiss }: { no: string; hy
         <h3>{h.title}</h3>
         <span className={`stamp ${verdict}`}>{CHECK_LABELS[verdict]}</span>
       </div>
-      {comparison && (
-        <div className="bars" aria-label={h.metric === "like_rate" ? "好き率の比較" : "平均点の比較"}>
-          <Bar label={h.tags.map((t) => `#${t}`).join(" ")} width={barWidth(h, value_with)} value={`${metricValue(h, value_with)}（${comparison.n_a}曲）`} />
-          <Bar label="それ以外" width={barWidth(h, value_without)} value={`${metricValue(h, value_without)}（${comparison.n_b}曲）`} muted />
+      {comparison && h.metric === "like_rate" && (
+        <p className="meta small">
+          {tags} の{comparison.n_a}曲と、それ以外の{comparison.n_b}曲の評価から判定
+        </p>
+      )}
+      {comparison && h.metric === "mean_score" && (
+        <div className="bars" aria-label="平均点の比較">
+          <Bar label={tags} width={scoreWidth(value_with)} value={`${scoreText(value_with)}（${comparison.n_a}曲）`} />
+          <Bar label="それ以外" width={scoreWidth(value_without)} value={`${scoreText(value_without)}（${comparison.n_b}曲）`} muted />
         </div>
       )}
       {missing && <p className="meta small">判定まで {missing}</p>}

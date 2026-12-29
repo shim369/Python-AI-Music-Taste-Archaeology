@@ -12,7 +12,7 @@ The user interface is in Japanese.
 - **Rate:** listen to tracks while adding a verdict, an optional 1–5 star rating, subjective tags and comments.
 - **Listen:** put the needle on the record on the home screen and a Spotify track related to that finding plays; lift it and the music stops.
 - **Explore:** browse the turntable's findings and a monthly jukebox of your listening preferences.
-- **Analyze:** see like rates and changes by month, tag and artist.
+- **Analyze:** see which tags go with the songs you like, and which artists you like most songs by.
 - **Hypothesize and pick:** Gemini words hypotheses about your taste from your own tags and rating totals, and the app calculates whether they hold. Unrated tracks that fit are picked automatically with the reason shown, and suggested genres lead to new music on Spotify.
 - **Playlists:** create Spotify playlists from selected star ratings, choose their visibility, and browse and play your playlists.
 - **Manage:** filter and edit the library, merge tags, export CSV and disconnect Spotify.

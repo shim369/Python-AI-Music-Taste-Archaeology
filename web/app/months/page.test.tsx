@@ -63,7 +63,8 @@ describe("MonthsPage", () => {
     await flush();
 
     expect(monthApi).toHaveBeenCalledWith("2026-12");
-    expect(container.querySelector(".note-card")?.textContent).toContain("2026年12月の盤 好き率 100%");
+    expect(container.querySelector("h2")?.textContent).toBe("2026年12月の曲目3曲");
+    expect(container.textContent).not.toMatch(/好き率|%/);
     const rows = [...container.querySelectorAll(".tracklist li")].map((li) => li.textContent);
     expect(rows).toHaveLength(3);
     expect(rows[0]).toContain("曲5");

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CheckVerdict, Hypothesis } from "./api";
-import { barWidth, genreQuery, genreSeeds, metricValue, missingRatings } from "./hypotheses";
+import { genreQuery, genreSeeds, missingRatings, scoreText, scoreWidth } from "./hypotheses";
 
 function hypothesis(title: string, verdict: CheckVerdict, genres: string[], changes: Partial<Hypothesis> = {}): Hypothesis {
   return {
@@ -39,13 +39,11 @@ describe("genreSeeds", () => {
 });
 
 describe("values", () => {
-  it("shows rates and scores on their own scale", () => {
-    expect(metricValue({ metric: "like_rate" }, 0.75)).toBe("75%");
-    expect(metricValue({ metric: "mean_score" }, 4)).toBe("4.0点");
-    expect(metricValue({ metric: "mean_score" }, null)).toBe("—");
-    expect(barWidth({ metric: "like_rate" }, 0.75)).toBe(75);
-    expect(barWidth({ metric: "mean_score" }, 5)).toBe(100);
-    expect(barWidth({ metric: "mean_score" }, 1)).toBe(0);
+  it("shows mean scores on the 1 to 5 scale", () => {
+    expect(scoreText(4)).toBe("4.0点");
+    expect(scoreText(null)).toBe("—");
+    expect(scoreWidth(5)).toBe(100);
+    expect(scoreWidth(1)).toBe(0);
   });
 
   it("says how many ratings are missing", () => {
