@@ -12,7 +12,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 
 import { loadIframeApi, type SpotifyController } from "./spotifyEmbed";
 
-const SETTLE_MS = 300; // the needle rests this long before its song loads, so a fast scroll skips songs
+const SETTLE_MS = 300; // the needle rests this long before its song loads, so moving on quickly skips songs
 const BLOCKED_MS = 1200; // no sound after this long without any click or key: assume the browser blocked it
 const SLOW_MS = 5000; // the same once the page has been clicked; loading may just be slow
 const END_MS = 2500; // a player that stops this close to the end has finished the song
@@ -67,15 +67,19 @@ export function useNeedleSound({ uris, index, onStartedElsewhere, onEnded }: Opt
   // A pause belongs to one landing of the needle: moving to another track plays again.
   const [liftedAt, setLiftedAt] = useState<number | null>(null);
   const lifted = index >= 0 && liftedAt === index;
-  useEffect(() => setLiftedAt((at) => (at === index ? at : null)), [index]);
+  useEffect(() => {
+    setLiftedAt((at) => (at === index ? at : null));
+    position.current = 0;
+  }, [index]);
 
   const uri = uris[Math.max(0, index)] ?? null;
   const wanted = index >= 0 && !lifted && uri !== null;
 
   // What the player events are compared with.
   const loaded = useRef({ uri: "", track: 0 });
-  const now = useRef({ playing: false, starting: false, startedAt: 0, commandAt: 0, wanted, index, onStartedElsewhere, onEnded });
+  const now = useRef({ playing: false, starting: false, startedAt: 0, commandAt: 0, wanted, uri, index, onStartedElsewhere, onEnded });
   now.current.wanted = wanted;
+  now.current.uri = uri;
   now.current.index = index;
   now.current.onStartedElsewhere = onStartedElsewhere;
   now.current.onEnded = onEnded;
@@ -119,7 +123,8 @@ export function useNeedleSound({ uris, index, onStartedElsewhere, onEnded }: Opt
       const state = now.current;
       const time = performance.now();
       const nearEnd = remaining.current < END_MS || (!!data.duration && data.duration - (data.position ?? 0) < END_MS);
-      if (data.duration) {
+      const left = loaded.current.uri !== state.uri; // still the song the needle has just left
+      if (data.duration && !left) {
         position.current = Math.min(1, (data.position ?? 0) / data.duration);
         remaining.current = data.duration - (data.position ?? 0);
       }
@@ -142,11 +147,13 @@ export function useNeedleSound({ uris, index, onStartedElsewhere, onEnded }: Opt
           setLiftedAt(null);
           if (state.index < 0) state.onStartedElsewhere(loaded.current.track);
         }
-      } else if (wasPlaying && state.wanted && !state.starting) {
+      } else if (wasPlaying && state.wanted && !state.starting && !left) {
         if (!activated() && time - state.startedAt < FALSE_START_MS) setSilent(true);
         else {
           setLiftedAt(state.index);
-          if (nearEnd) state.onEnded(state.index); // otherwise it was paused inside the player
+          if (!nearEnd) return; // paused inside the player
+          loaded.current.uri = ""; // played again, it starts over
+          state.onEnded(state.index);
         }
       }
     }

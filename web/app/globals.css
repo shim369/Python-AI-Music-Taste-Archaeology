@@ -278,25 +278,18 @@ button {
 
 /* Turntable home --------------------------------------------------------- */
 
-.turntable-scroll {
-  --side: var(--red);
-  position: relative;
+.turntable-home {
   margin-top: -84px; /* the stage starts under the transparent header */
 }
 
-.turntable-scroll.is-side-b {
-  --side: var(--blue);
-}
-
 .turntable-stage {
-  position: sticky;
-  top: 0;
+  position: relative;
   height: 100vh;
   height: 100svh;
   min-height: 600px;
   overflow: hidden;
   display: grid;
-  grid-template: ". deck" 1fr "title deck" auto "transport deck" auto "sides deck" auto "space deck" 1fr / minmax(320px, 480px) 1fr;
+  grid-template: ". deck" 1fr "title deck" auto "transport deck" auto "songs deck" auto "space deck" 1fr / minmax(320px, 480px) 1fr;
   column-gap: clamp(8px, 2vw, 32px);
   padding: 84px 0 28px clamp(20px, 4vw, 64px);
 }
@@ -331,7 +324,7 @@ button {
   white-space: nowrap;
 }
 
-/* Cue button, Spotify player, skip */
+/* Cue button, Spotify player, next */
 
 .transport {
   grid-area: transport;
@@ -369,7 +362,7 @@ button {
   border: 0;
   border-radius: 50%;
   background:
-    conic-gradient(var(--side) calc(var(--song, 0) * 360deg), color-mix(in srgb, var(--ink) 18%, transparent) 0) border-box,
+    conic-gradient(var(--red) calc(var(--song, 0) * 360deg), color-mix(in srgb, var(--ink) 18%, transparent) 0) border-box,
     var(--paper);
   cursor: pointer;
 }
@@ -386,7 +379,7 @@ button {
 .cue:hover::before,
 .is-playing .cue::before,
 .is-waiting .cue::before {
-  background: var(--side);
+  background: var(--red);
 }
 
 .cue:disabled {
@@ -424,31 +417,46 @@ button {
   clip-path: polygon(30% 0, 90% 0, 90% 100%, 30% 100%);
 }
 
-.skip {
+.next {
   display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
+  place-content: center;
+  justify-items: center;
+  gap: 9px;
+  width: 64px;
+  height: 80px;
   padding: 0;
-  border: 0;
+  border: 2px solid var(--ink);
   background: none;
+  color: var(--ink);
   cursor: pointer;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 700;
+  transition:
+    background 0.2s,
+    color 0.2s;
 }
 
-.skip span {
+.next span {
   width: 18px;
   height: 16px;
-  background: var(--ink);
+  background: currentColor;
   clip-path: polygon(0 0, 78% 50%, 78% 0, 100% 0, 100% 100%, 78% 100%, 78% 50%, 0 100%);
   transition: transform 0.2s;
 }
 
-.skip:not(:disabled):hover span {
+.next:not(:disabled):hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.next:not(:disabled):hover span {
   transform: translateX(3px);
 }
 
-.skip:disabled {
-  opacity: 0.3;
+.next:disabled {
+  border-color: color-mix(in srgb, var(--ink) 30%, transparent);
+  color: color-mix(in srgb, var(--ink) 35%, transparent);
   cursor: default;
 }
 
@@ -526,7 +534,7 @@ button {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--side);
+  background: var(--red);
   translate: -50% -50%;
   cursor: pointer;
 }
@@ -541,7 +549,7 @@ button {
 
 @keyframes call {
   from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--side) 60%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--red) 60%, transparent);
   }
   to {
     box-shadow: 0 0 0 20px transparent;
@@ -550,34 +558,10 @@ button {
 
 /* Track list */
 
-.sides {
-  grid-area: sides;
-  margin-top: 14px;
-}
-
-.side h2 {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin: 18px 0 4px;
-  color: var(--red);
-  font-size: 12px;
-  letter-spacing: 0.25em;
-}
-
-.side-b h2 {
-  color: var(--blue);
-}
-
-.side h2::after {
-  content: "";
-  flex: 1;
-  border-top: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
-}
-
-.side ol {
+.songs {
+  grid-area: songs;
   list-style: none;
-  margin: 0;
+  margin: 24px 0 0;
   padding: 0;
 }
 
@@ -607,7 +591,7 @@ button {
   right: 0;
   bottom: 0;
   height: 2px;
-  background: var(--side);
+  background: var(--red);
   transform: scaleX(0);
   transform-origin: left;
 }
@@ -627,7 +611,7 @@ button {
 }
 
 .track.current {
-  color: var(--side);
+  color: var(--red);
 }
 
 .track.current::before {
@@ -767,7 +751,7 @@ button {
   top: -1%;
   left: 2%;
   margin: 0;
-  color: color-mix(in srgb, var(--side) 15%, var(--paper));
+  color: color-mix(in srgb, var(--red) 15%, var(--paper));
   font-family: var(--serif);
   font-size: clamp(120px, 19vw, 300px);
   font-weight: 700;
@@ -794,52 +778,6 @@ button {
   height: 100%;
   margin: 0;
   color: var(--sub);
-}
-
-/* A needle running down a groove: the page moves this way. */
-.scroll-cue {
-  position: absolute;
-  left: 50%;
-  bottom: 4px;
-  width: 2px;
-  height: 64px;
-  background: color-mix(in srgb, var(--ink) 16%, transparent);
-  opacity: 0;
-  transition: opacity 0.6s;
-  pointer-events: none;
-}
-
-.is-parked .scroll-cue {
-  opacity: 1;
-}
-
-.scroll-cue i {
-  position: absolute;
-  left: -4px;
-  top: 0;
-  width: 10px;
-  height: 16px;
-  background: var(--red);
-  clip-path: polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%);
-  animation: descend 2.6s cubic-bezier(0.6, 0, 0.3, 1) infinite;
-}
-
-@keyframes descend {
-  0% {
-    opacity: 0;
-    transform: translateY(0);
-  }
-  20% {
-    opacity: 1;
-  }
-  75% {
-    opacity: 1;
-    transform: translateY(50px);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(50px);
-  }
 }
 
 .visually-hidden {
@@ -872,7 +810,7 @@ button {
 
 @media (max-width: 900px) {
   .turntable-stage {
-    grid-template: "title" auto "deck" minmax(0, 1fr) "transport" auto "sides" auto / minmax(0, 1fr);
+    grid-template: "title" auto "deck" minmax(0, 1fr) "transport" auto "songs" auto / minmax(0, 1fr);
     align-content: stretch;
     min-height: 560px;
     padding: 88px 20px 14px;
@@ -915,43 +853,17 @@ button {
     height: 54px;
   }
 
-  .skip {
-    width: 36px;
+  .next {
+    width: 54px;
   }
 
-  .sides {
-    margin-top: 2px;
-  }
-
-  .side h2 {
-    margin: 8px 0 0;
+  .songs {
+    margin-top: 8px;
   }
 
   .track {
     padding: 5px 8px 5px 0;
     font-size: 14px;
-  }
-
-  .scroll-cue {
-    height: 44px;
-  }
-
-  @keyframes descend {
-    0% {
-      opacity: 0;
-      transform: translateY(0);
-    }
-    20% {
-      opacity: 1;
-    }
-    75% {
-      opacity: 1;
-      transform: translateY(30px);
-    }
-    100% {
-      opacity: 0;
-      transform: translateY(30px);
-    }
   }
 }
 
@@ -968,12 +880,8 @@ button {
     margin-top: 16px;
   }
 
-  .sides {
-    margin-top: 6px;
-  }
-
-  .side h2 {
-    margin-top: 12px;
+  .songs {
+    margin-top: 14px;
   }
 
   .track {
@@ -1562,9 +1470,9 @@ td.name {
     scroll-behavior: auto !important;
   }
 
-  .turntable-scroll *,
-  .turntable-scroll *::before,
-  .turntable-scroll *::after {
+  .turntable-home *,
+  .turntable-home *::before,
+  .turntable-home *::after {
     animation: none !important;
     transition: none !important;
   }
@@ -1572,7 +1480,7 @@ td.name {
   .is-waiting .cue::after,
   .tap-to-play,
   .is-stuck .liked-embed {
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--side) 45%, transparent);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--red) 45%, transparent);
   }
 
   .is-playing .eq i {
