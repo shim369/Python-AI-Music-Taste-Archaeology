@@ -4,7 +4,7 @@
 import * as THREE from "three";
 
 import { DISC_RADIUS, grooveRadius } from "./geometry";
-import type { Side } from "./tracklist";
+import type { Side } from "./deck";
 
 const SIZE = 2048;
 export const LABEL_RADIUS = DISC_RADIUS * 0.335;
@@ -40,7 +40,7 @@ function textOnArc(ctx: CanvasRenderingContext2D, text: string, radius: number, 
   });
 }
 
-export function faceTexture(side: Side, tracks: number, color: string): THREE.CanvasTexture {
+export function faceTexture(side: Side, tracks: number, color: string, caption: string): THREE.CanvasTexture {
   const ctx = canvas(SIZE);
   ctx.translate(SIZE / 2, SIZE / 2);
   circle(ctx, SIZE / 2);
@@ -96,7 +96,7 @@ export function faceTexture(side: Side, tracks: number, color: string): THREE.Ca
   ctx.font = `400 22px ${SANS}`;
   ctx.fillText("STEREO", label * 0.64, 22);
   ctx.font = `700 40px ${SERIF}`;
-  ctx.fillText(side === "A" ? "いまの好み" : "好みの移ろい", 0, label * 0.62);
+  ctx.fillText(caption, 0, label * 0.62);
   circle(ctx, px(0.07));
   ctx.fillStyle = "#1d1b19";
   ctx.fill();

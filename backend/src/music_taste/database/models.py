@@ -8,18 +8,20 @@ hypotheses) lives in separate tables.
 from __future__ import annotations
 
 import enum
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
     JSON,
     CheckConstraint,
+    Date,
     Enum,
     ForeignKey,
     Index,
     Integer,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -302,6 +304,27 @@ class TrackTag(Base):
 
     track: Mapped[Track] = relationship(back_populates="tag_links")
     tag: Mapped[Tag] = relationship(back_populates="track_links")
+
+
+class DailyTrack(Base):
+    """One song on the record of a day. The record is chosen once and then stays as it is."""
+
+    __tablename__ = "daily_tracks"
+
+    # The calendar day in the app's time zone.
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    track_id: Mapped[int] = mapped_column(ForeignKey("tracks.id", ondelete="CASCADE"), index=True)
+    # Why the song was chosen, in a few words (e.g. "#夜に聴く").
+    label: Mapped[str] = mapped_column(String(300))
+    # Set when the song is rated on the record. Songs liked earlier come back on it, so
+    # having a rating does not tell whether it was answered today.
+    answered_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+    __table_args__ = (
+        UniqueConstraint("day", "track_id"),
+        CheckConstraint("position >= 0", name="position_non_negative"),
+    )
 
 
 # --- Analysis and hypotheses ---------------------------------------------

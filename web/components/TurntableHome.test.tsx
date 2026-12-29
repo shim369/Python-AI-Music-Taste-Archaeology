@@ -3,18 +3,29 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Song, Track } from "@/lib/songs";
+import type { TrackSummary, Verdict } from "@/lib/api";
+import type { Track } from "@/lib/songs";
 import type { PlaybackUpdate } from "@/lib/spotifyEmbed";
 import TurntableHome from "./TurntableHome";
 
 vi.mock("next/dynamic", () => ({ default: () => () => <div data-testid="turntable" /> }));
 
-const song = (id: string, artists = "歌手B"): Song => ({ uri: `spotify:track:${id}`, title: `曲${id}`, artists });
-const tracks: Track[] = [
-  { no: "A1", side: "A", label: "好きな曲", songs: [song("aaa"), song("ddd")] },
-  { no: "A2", side: "A", label: "評価待ち", songs: [song("ccc")] },
-  { no: "B1", side: "B", label: "好きなアーティスト", songs: [song("bbb", "歌手A")] },
-];
+const answerDaily = vi.fn((_id: number, _verdict: Verdict) => Promise.resolve());
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("@/lib/api")>()),
+  api: { answerDaily: (id: number, verdict: Verdict) => answerDaily(id, verdict) },
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+
+const track = (no: string, id: number, name: string, label: string): Track => ({
+  no,
+  side: no[0] as "A" | "B",
+  uri: `spotify:track:${name}`,
+  label,
+  answered: false,
+  track: { id, title: `曲${name}`, artists: ["歌手"], verdict: "unrated" } as unknown as TrackSummary,
+});
+const tracks = [track("A1", 1, "aaa", "#夜に聴く"), track("A2", 2, "ccc", "評価待ち"), track("B1", 3, "bbb", "もう一度")];
 
 let update: (e: PlaybackUpdate) => void;
 const player = {
@@ -61,14 +72,16 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function render() {
-  await act(async () => root.render(<TurntableHome tracks={tracks} />));
+async function render(record = tracks) {
+  await act(async () => root.render(<TurntableHome day="2026-12-29" tracks={record} />));
   await act(async () => window.onSpotifyIframeApiReady?.({ createController } as never));
 }
 
 const sleep = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
-const report = (isPaused: boolean) => act(async () => update({ data: { isPaused, position: 5000, duration: 30000 } }));
+const report = (isPaused: boolean, position = 5000) => act(async () => update({ data: { isPaused, position, duration: 30000 } }));
 const rows = () => container.querySelectorAll<HTMLButtonElement>("button.track");
+const verdict = (v: Verdict) => container.querySelector<HTMLButtonElement>(`.verdicts .${v}`)!;
+const currentRow = () => container.querySelector("[aria-current]")?.textContent ?? "";
 const cue = () => container.querySelector<HTMLButtonElement>("button.cue")!;
 const section = () => container.querySelector("section") as HTMLElement;
 
@@ -78,7 +91,7 @@ describe("TurntableHome", () => {
     await render();
 
     expect([...container.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["SIDE A", "SIDE B"]);
-    expect([...rows()].map((r) => r.textContent)).toEqual(["A1曲aaa 歌手B好きな曲", "A2曲ccc 歌手B評価待ち", "B1曲bbb 歌手A好きなアーティスト"]);
+    expect([...rows()].map((r) => r.textContent)).toEqual(["A1曲aaa 歌手#夜に聴く", "A2曲ccc 歌手評価待ち", "B1曲bbb 歌手もう一度"]);
     expect(container.textContent).not.toMatch(/好き率|%|pt/);
     expect(container.textContent).not.toMatch(/スクロール|再生位置|次の曲目/);
     expect(section().className).toContain("is-parked");
@@ -175,17 +188,77 @@ describe("TurntableHome", () => {
     expect(rows()[0].getAttribute("aria-current")).toBe("true");
   });
 
-  it("moves to another song on request, and the line shows it", async () => {
+  it("rates the song under the needle with one tap and stamps it", async () => {
+    setReducedMotion(true);
+    await render();
+    expect(verdict("like").disabled).toBe(true); // no song under the needle yet
+    await act(async () => rows()[0].click());
+    await sleep(400);
+    await report(false);
+
+    await act(async () => verdict("like").click());
+    expect(answerDaily).toHaveBeenCalledWith(1, "like");
+    expect(verdict("like").getAttribute("aria-pressed")).toBe("true");
+    expect(rows()[0].querySelector(".mark")?.textContent).toBe("好き");
+    // A liked song plays on, then the next one follows by itself.
+    await sleep(3000);
+    expect(currentRow()).toContain("曲aaa");
+    expect(player.pause).not.toHaveBeenCalled();
+    await report(false, 29000);
+    await report(true, 0);
+    await sleep(400);
+    expect(currentRow()).toContain("曲ccc");
+    expect(player.loadUri).toHaveBeenLastCalledWith("spotify:track:ccc");
+  });
+
+  it("moves on to the next waiting song after any other verdict, and ends with the last", async () => {
+    setReducedMotion(true);
+    await render([{ ...tracks[0], answered: true, track: { ...tracks[0].track, verdict: "like" } }, tracks[1], tracks[2]]);
+    await act(async () => cue().click()); // starts with the first song that waits
+    await sleep(400);
+    await report(false);
+    expect(currentRow()).toContain("曲ccc");
+
+    await act(async () => verdict("neutral").click());
+    await sleep(1300);
+    expect(currentRow()).toContain("曲bbb");
+    await report(false);
+    await act(async () => verdict("dislike").click());
+    expect(container.querySelector("h1")?.textContent).toBe("今日の盤は、聴き終わり。");
+    await sleep(1300);
+    expect(player.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not play the record in circles when nobody rates", async () => {
+    setReducedMotion(true);
+    await render();
+    await act(async () => rows()[2].click());
+    await sleep(400);
+    await report(false, 29000);
+    await report(true, 30000);
+    await sleep(400);
+    expect(currentRow()).toContain("曲bbb");
+    expect(player.resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes the stamp back when saving fails", async () => {
+    setReducedMotion(true);
+    answerDaily.mockRejectedValueOnce(new Error("offline"));
+    await render();
+    await act(async () => rows()[0].click());
+    await act(async () => verdict("like").click());
+    expect(rows()[0].querySelector(".mark")).toBeNull();
+    expect(container.querySelector("[role=alert]")?.textContent).toBe("サーバーに接続できませんでした。");
+  });
+
+  it("goes to the next song on request, but not past the last", async () => {
     setReducedMotion(true);
     await render();
     const skip = container.querySelector<HTMLButtonElement>("button.skip")!;
     expect(skip.disabled).toBe(true);
-    await act(async () => rows()[0].click());
-    await sleep(400);
-    await report(false);
+    await act(async () => rows()[1].click());
     await act(async () => skip.click());
-    await sleep(400);
-    expect(player.loadUri).toHaveBeenLastCalledWith("spotify:track:ddd");
-    expect(rows()[0].textContent).toContain("曲ddd");
+    expect(currentRow()).toContain("曲bbb");
+    expect(skip.disabled).toBe(true);
   });
 });

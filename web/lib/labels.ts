@@ -43,3 +43,8 @@ export const SPOTIFY_ATTRIBUTION = "楽曲情報・ジャケット画像の提�
 export function labelColor(songs: number): string {
   return songs > 0 ? "#d23a2c" : "#c9c2b6";
 }
+
+export function monthLabel(month: string): string {
+  const [year, m] = month.split("-");
+  return `${year}年${Number(m)}月`;
+}
