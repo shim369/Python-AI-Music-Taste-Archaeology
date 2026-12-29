@@ -33,6 +33,22 @@ MUSIC_TASTE_COOKIE_SECURE=false uv run uvicorn music_taste.api.main:app --reload
 | POST | `/api/tags/{id}/merge` | `{"target_id"}` に統合して、このタグを削除 |
 | GET | `/api/export/tracks.csv` | 全曲の CSV |
 
+## 今日の盤（ホーム）
+
+| メソッド | パス | 内容 |
+|---|---|---|
+| GET | `/api/daily` | 今日の盤 `{"day", "songs": [{"track", "label", "answered"}]}`。その日はじめて開いたときに最大6曲を選んで保存し、日付が変わるまで同じ曲を返す |
+| PUT | `/api/daily/{track_id}` | 盤の曲を評価する `{"verdict": "like" / "neutral" / "dislike"}`。コメントは残り、5段階評価は評価が変わったときだけ消える |
+
+日付は `MUSIC_TASTE_TIMEZONE`（既定は Asia/Tokyo）で変わります。曲は Spotify で鳴らせるものから、次の順に選びます。
+
+1. 仮説やタグの傾向に合う評価待ちの曲（`/api/picks` と同じ計算）
+2. 「好き」な曲があるアーティストの、評価待ちの曲
+3. そのほかの評価待ちの曲
+4. 前に「好き」と評価した曲（評価が古い順。評価待ちがなくなったとき）
+
+同じアーティストは、ほかに曲があるあいだ2曲までです。評価しなかった曲は、ほかに曲があれば14日間は出ません。盤が6曲に足りない日は、曲を取り込むとその日のうちに足されます。選曲に AI は使いません。
+
 ## 分析・月別（ジュークボックス）
 
 | メソッド | パス | 内容 |

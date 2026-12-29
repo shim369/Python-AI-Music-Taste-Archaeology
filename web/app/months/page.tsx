@@ -7,8 +7,7 @@ import Page from "@/components/Page";
 import type { JukeboxState } from "@/components/Jukebox";
 import { api, type MonthDetail, type MonthlyTaste } from "@/lib/api";
 import { rackWindow } from "@/lib/jukebox";
-import { labelColor, SPOTIFY_ATTRIBUTION, VERDICT_LABELS } from "@/lib/labels";
-import { monthLabel } from "@/lib/tracklist";
+import { labelColor, monthLabel, SPOTIFY_ATTRIBUTION, VERDICT_LABELS } from "@/lib/labels";
 import { useLoad, usePrefersReducedMotion, useWebGL } from "@/lib/useLoad";
 
 const Jukebox = dynamic(() => import("@/components/Jukebox"), { ssr: false });

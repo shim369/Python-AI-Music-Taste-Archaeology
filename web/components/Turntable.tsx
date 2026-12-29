@@ -9,10 +9,9 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
-import type { DeckState, Sides } from "@/lib/deck";
+import type { DeckState, Side, Sides } from "@/lib/deck";
 import { ARM_LENGTH, armYaw, DISC_CENTER, DISC_RADIUS, GROOVE_OUTER, grooveRadius, PIVOT, PROGRESS_RADIUS, REST_RADIUS, stylus } from "@/lib/geometry";
 import { faceTexture, LABEL_RADIUS, sheenTexture } from "@/lib/recordTexture";
-import type { Side } from "@/lib/tracklist";
 
 export interface TurntableMotion {
   deck: DeckState;
@@ -30,6 +29,7 @@ interface SceneProps {
 }
 
 interface Props extends SceneProps {
+  caption: string; // printed on the label
   onRecord: (radius: number) => void;
   onArm: () => void;
 }
@@ -95,8 +95,8 @@ function Studio() {
   return null;
 }
 
-function Face({ side, count, up }: { side: Side; count: number; up: boolean }) {
-  const texture = useMemo(() => faceTexture(side, count, SIDE_COLOR[side]), [side, count]);
+function Face({ side, count, caption, up }: { side: Side; count: number; caption: string; up: boolean }) {
+  const texture = useMemo(() => faceTexture(side, count, SIDE_COLOR[side], caption), [side, count, caption]);
   useEffect(() => () => texture.dispose(), [texture]);
   return (
     <mesh rotation-x={up ? -Math.PI / 2 : Math.PI / 2} position-y={up ? 0.026 : -0.026}>
@@ -109,7 +109,7 @@ function Face({ side, count, up }: { side: Side; count: number; up: boolean }) {
 // 33⅓ rpm, in radians per second.
 const PLAYING_SPEED = (100 / 3 / 60) * Math.PI * 2;
 
-function Record({ motion, sides, playing, still, onRecord }: Pick<Props, "motion" | "sides" | "playing" | "still" | "onRecord">) {
+function Record({ motion, sides, playing, still, caption, onRecord }: Pick<Props, "motion" | "sides" | "playing" | "still" | "caption" | "onRecord">) {
   const body = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
   const speed = useRef(0);
@@ -143,8 +143,8 @@ function Record({ motion, sides, playing, still, onRecord }: Pick<Props, "motion
           <cylinderGeometry args={[DISC_RADIUS, DISC_RADIUS, 0.05, 128]} />
           <meshStandardMaterial color="#141312" roughness={0.4} />
         </mesh>
-        <Face side="A" count={sides.a} up />
-        <Face side="B" count={sides.b} up={false} />
+        <Face side="A" count={sides.a} caption={caption} up />
+        <Face side="B" count={sides.b} caption={caption} up={false} />
       </group>
       {/* The light stays where it is while the grooves turn under it. */}
       {[0.03, -0.03].map((y) => (
@@ -419,7 +419,7 @@ function Pointer() {
   return null;
 }
 
-export default function Turntable({ onRecord, onArm, ...scene }: Props) {
+export default function Turntable({ caption, onRecord, onArm, ...scene }: Props) {
   return (
     <Canvas
       camera={{ position: CAM_TOP.pos.toArray(), fov: CAM_TOP.fov, near: 0.5, far: 80 }}
@@ -449,7 +449,7 @@ export default function Turntable({ onRecord, onArm, ...scene }: Props) {
       <Rig motion={scene.motion} />
       <Plinth playing={scene.playing} />
       <Levels motion={scene.motion} playing={scene.playing} still={scene.still} />
-      <Record motion={scene.motion} sides={scene.sides} playing={scene.playing} still={scene.still} onRecord={onRecord} />
+      <Record motion={scene.motion} sides={scene.sides} playing={scene.playing} still={scene.still} caption={caption} onRecord={onRecord} />
       <Invitation inviting={scene.inviting} waiting={scene.waiting} still={scene.still} />
       <Tonearm {...scene} onArm={onArm} />
     </Canvas>

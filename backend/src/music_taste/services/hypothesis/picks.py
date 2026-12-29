@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import enum
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict
@@ -57,6 +57,7 @@ class Pick(BaseModel):
     basis: Basis
     match: Match
     reason: str
+    tags: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -67,8 +68,13 @@ class _Evidence:
 
 
 def pick_tracks(
-    tracks: Sequence[TrackSummary], rules: Sequence[JudgedRule], *, limit: int = MAX_PICKS
+    tracks: Sequence[TrackSummary],
+    rules: Sequence[JudgedRule],
+    *,
+    limit: int = MAX_PICKS,
+    skip: Collection[int] = (),
 ) -> list[Pick]:
+    """`skip` holds IDs of tracks that must not be picked; they still count as evidence."""
     reviewed_by_artist: dict[int, list[TrackSummary]] = {}
     for track in tracks:
         if track.tags_reviewed and track.artist_ids:
@@ -76,7 +82,7 @@ def pick_tracks(
 
     ranked: list[tuple[tuple[float, ...], Pick]] = []
     for track in tracks:
-        if track.is_rated:
+        if track.is_rated or track.id in skip:
             continue
         best: tuple[tuple[float, ...], Pick] | None = None
         avoid = False
@@ -112,6 +118,7 @@ def pick_tracks(
                         basis=basis,
                         match=evidence.match,
                         reason=evidence.text,
+                        tags=item.tag_names,
                     ),
                 )
         if best is not None and not avoid:

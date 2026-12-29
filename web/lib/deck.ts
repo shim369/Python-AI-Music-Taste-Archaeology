@@ -5,7 +5,7 @@
 //   arm swings in,   needle walks inward  needle lifts,   needle walks inward again
 //   needle lowers    one band per track   record turns
 
-import type { Side } from "./tracklist";
+export type Side = "A" | "B";
 
 // Scroll lengths, in units of one track.
 export const INTRO = 1;

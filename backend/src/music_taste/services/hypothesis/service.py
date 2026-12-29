@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -129,29 +129,15 @@ class HypothesisService:
     def picks(self) -> PicksReport:
         lib = self._load()
         active = self._active()
-        if active:
-            named = [(row.title, rule) for row, rule in active]
-        else:
-            named = [
-                (
-                    f"「{tag.name}」の曲を好きになりやすい",
-                    Rule(tag_ids=(tag.id,), metric=Metric.LIKE_RATE, direction=Direction.HIGHER),
-                )
-                for tag in lib.tags
-            ]
-        rules = [
-            JudgedRule(
-                title=title,
-                rule=rule,
-                tag_names=tuple(_names(rule, lib)),
-                judgement=self._judge(rule, lib),
-            )
-            for title, rule in named
-        ]
-        picks = pick_tracks(lib.tracks, rules)
+        picks = pick_tracks(lib.tracks, self._rules(lib, active))
         return PicksReport(
             picks=picks, from_hypotheses=bool(active), notes=[] if picks else _why_empty(lib)
         )
+
+    def pick(self, *, limit: int, skip: Collection[int]) -> list[Pick]:
+        """The best unrated tracks other than the ones in `skip`."""
+        lib = self._load()
+        return pick_tracks(lib.tracks, self._rules(lib, self._active()), limit=limit, skip=skip)
 
     # Writing --------------------------------------------------------------
 
@@ -251,6 +237,28 @@ class HypothesisService:
         # A comparison needs two groups, so ask for enough tracks to fill both.
         n = built.payload.all_tracks.n
         return Preview(built=built, needed=max(0, self._t.min_group_size * 2 - n))
+
+    def _rules(self, lib: _Library, active: Sequence[tuple[Hypothesis, Rule]]) -> list[JudgedRule]:
+        """The hypotheses, or single-tag tendencies while there are none."""
+        if active:
+            named = [(row.title, rule) for row, rule in active]
+        else:
+            named = [
+                (
+                    f"「{tag.name}」の曲を好きになりやすい",
+                    Rule(tag_ids=(tag.id,), metric=Metric.LIKE_RATE, direction=Direction.HIGHER),
+                )
+                for tag in lib.tags
+            ]
+        return [
+            JudgedRule(
+                title=title,
+                rule=rule,
+                tag_names=tuple(_names(rule, lib)),
+                judgement=self._judge(rule, lib),
+            )
+            for title, rule in named
+        ]
 
     def _judge(self, rule: Rule, lib: _Library) -> Judgement:
         return judge(rule, lib.tracks, set(lib.tag_names), self._t)

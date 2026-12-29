@@ -10,8 +10,8 @@ The user interface is in Japanese.
 
 - **Collect:** import saved, top and recently played tracks from Spotify, search Spotify or add tracks manually.
 - **Rate:** listen to tracks while adding a verdict, an optional 1–5 star rating, subjective tags and comments.
-- **Listen:** put the needle on the record on the home screen and a Spotify track related to that finding plays; lift it and the music stops.
-- **Explore:** browse the turntable's findings and a monthly jukebox of your listening preferences.
+- **Listen:** the home screen has one record a day with six automatically chosen tracks. Put the needle down to play them and rate each with one tap while listening.
+- **Explore:** browse a monthly jukebox of your listening preferences.
 - **Analyze:** see which tags go with the songs you like, and which artists you like most songs by.
 - **Hypothesize and pick:** Gemini words hypotheses about your taste from your own tags and rating totals, and the app calculates whether they hold. Unrated tracks that fit are picked automatically with the reason shown, and suggested genres lead to new music on Spotify.
 - **Playlists:** create Spotify playlists from selected star ratings, choose their visibility, and browse and play your playlists.
@@ -19,7 +19,7 @@ The user interface is in Japanese.
 
 ### Spotify playback and playlists
 
-Playback uses Spotify's embedded player. On the home screen it starts by itself when the needle lands, and does not automatically advance to the next track.
+Playback uses Spotify's embedded player. On the home screen it starts by itself when the needle lands and goes on to the next track at the end of each.
 Browsers allow sound only after a click, tap or key press on the page (scrolling does not count). Until then the needle stops just above the record and a play button appears on it; one click anywhere lowers the needle and starts the music. In desktop Chrome, setting Sound to Allow in the site settings makes this click unnecessary. Safari and similar browsers may need a press on the embedded player's own button.
 Whether full tracks or previews are available depends on factors such as your Spotify login in the browser.
 Tracks without a Spotify ID cannot be played.
