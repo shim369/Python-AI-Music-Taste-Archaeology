@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import Header from "@/components/Header";
+import { PageTitle } from "@/components/Page";
 import { api, type MonthDetail } from "@/lib/api";
 import { CARDS, isLong, monthInYear, monthNumber, pageCount, recordsOf, yearsOf } from "@/lib/jukebox";
 import { monthLabel, SPOTIFY_ATTRIBUTION } from "@/lib/labels";
@@ -18,7 +19,9 @@ function Cabinet({ children }: { children: ReactNode }) {
     <>
       <Header />
       <main className="jukebox">
-        <h1 className="visually-hidden">ジュークボックス</h1>
+        <div className="jukebox-title">
+          <PageTitle kicker="JUKEBOX" title="ジュークボックス" lead="評価した曲を月ごとに聴けます。月のボタンで盤を選び、曲の札を押すと再生します。" />
+        </div>
         <div className="cabinet">{children}</div>
       </main>
     </>
