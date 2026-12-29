@@ -343,6 +343,9 @@ export const api = {
   updateTag: (id: number, name: string, description: string | null) =>
     request<TagSummary>(`/api/tags/${id}`, json("PUT", { name, description })),
   mergeTag: (id: number, targetId: number) => request<TagSummary>(`/api/tags/${id}/merge`, json("POST", { target_id: targetId })),
+  tagSuggestionState: () => request<{ gemini_enabled: boolean }>("/api/tag-suggestions"),
+  suggestTags: (trackId: number, comment: string) =>
+    request<{ known: number[]; new: string[] }>("/api/tag-suggestions", json("POST", { track_id: trackId, comment })),
   deleteTag: (id: number) => request<void>(`/api/tags/${id}`, { method: "DELETE" }),
 
   hypotheses: () => request<HypothesesState>("/api/hypotheses"),

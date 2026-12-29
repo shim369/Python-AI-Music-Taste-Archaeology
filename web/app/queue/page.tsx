@@ -50,6 +50,7 @@ export default function QueuePage() {
             submitLabel="保存して次へ"
             forceReviewed
             busy={action.busy}
+            onTagCreated={() => void tags.reload()}
             onSubmit={async (values) => {
               const ok = await action.run(() => api.submitQueue(next.id, values.rating, values.tagIds));
               if (ok) {

@@ -109,6 +109,7 @@ export default function LibraryPage() {
                   tags={tags.data}
                   submitLabel="保存"
                   busy={save.busy}
+                  onTagCreated={() => void tags.reload()}
                   onSubmit={async (values) => {
                     const ok = await save.run(async () => {
                       await api.rate(track.id, values.rating);

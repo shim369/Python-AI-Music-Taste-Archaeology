@@ -87,7 +87,16 @@ MUSIC_TASTE_COOKIE_SECURE=false uv run uvicorn music_taste.api.main:app --reload
 | DELETE | `/api/hypotheses/{id}` | 仮説を外す。同じ主張はもう出ない（204） |
 
 Gemini のエラーは `gemini_not_configured`（503）、`gemini_rejected`（502、キーかモデル名）、`gemini_rate_limited`（429）、`gemini_unavailable`・`gemini_bad_response`（502）、評価が足りないときは `not_enough_ratings`（409）です。
-Gemini に送れるのは `services/gemini/payload.py` の許可リストにある項目だけです（[設計 §2.4](phase1-design.md)）。選曲に AI は使いません。
+仮説のために Gemini に送れるのは `services/gemini/payload.py` の許可リストにある項目だけです（[設計 §2.4](phase1-design.md)）。選曲に AI は使いません。
+
+## コメントからのタグ案（Gemini）
+
+| メソッド | パス | 内容 |
+|---|---|---|
+| GET | `/api/tag-suggestions` | `{"gemini_enabled"}` |
+| POST | `/api/tag-suggestions` | `{"track_id", "comment"}` からタグの案を最大5個出す。`{"known", "new"}`（既存タグの ID と、新しいタグの名前）。タグの作成や曲への付与はしない |
+
+送るのはコメントと既存タグの名前だけです。ライブラリの曲名・アーティスト名・その曲のアルバム名、またはリンクを含むコメントは送らず、`comment_not_sendable`（422）を返します。例外として、ほかの曲の2文字以下の曲名は、ふつうの言葉と区別できないため確かめません。ライブラリにない曲やアーティストの名前も見つけられません。そのほかのエラーは仮説と同じです。
 
 ## Spotify
 
