@@ -39,8 +39,9 @@ function textOnArc(ctx: CanvasRenderingContext2D, text: string, radius: number, 
   });
 }
 
-export function faceTexture(tracks: number, color: string, caption: string): THREE.CanvasTexture {
-  const ctx = canvas(SIZE);
+export function faceTexture(tracks: number, color: string, caption: string, size = SIZE): THREE.CanvasTexture {
+  const ctx = canvas(size);
+  ctx.scale(size / SIZE, size / SIZE);
   ctx.translate(SIZE / 2, SIZE / 2);
   circle(ctx, SIZE / 2);
   ctx.fillStyle = "#100f0f";

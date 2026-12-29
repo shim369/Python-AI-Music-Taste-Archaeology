@@ -12,8 +12,6 @@ import { useLoad, usePrefersReducedMotion, useWebGL } from "@/lib/useLoad";
 
 const Jukebox = dynamic(() => import("@/components/Jukebox"), { ssr: false });
 
-const LIFT_MS = 900;
-
 function defaultMonth(months: MonthlyTaste[]): number {
   for (let i = months.length - 1; i >= 0; i--) if (months[i].track_ids.length > 0) return i;
   return months.length - 1;
@@ -26,8 +24,8 @@ export default function MonthsPage() {
   const [selected, setSelected] = useState(-1);
   const [detail, setDetail] = useState<MonthDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const state = useRef<JukeboxState>({ chosen: -1, stage: "rack", instant: false });
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const state = useRef<JukeboxState>({ chosen: -1, at: 0, instant: false });
+  const wanted = useRef(""); // the month whose songs were asked for last
 
   const choose = useCallback(
     (index: number) => {
@@ -35,20 +33,14 @@ export default function MonthsPage() {
       setSelected(index);
       setDetail(null);
       setDetailError(null);
-      const window_ = rackWindow(months.length, index);
-      state.current = { chosen: index - window_.start, stage: reduced ? "playing" : "lifted", instant: reduced };
-      clearTimeout(timer.current);
-      const month = months[index];
-      const play = () => {
-        state.current = { ...state.current, stage: "playing" };
-        if (month.track_ids.length === 0) return;
-        api
-          .month(month.month)
-          .then(setDetail)
-          .catch(() => setDetailError("この月の曲目を読み込めませんでした。"));
-      };
-      if (reduced) play();
-      else timer.current = setTimeout(play, LIFT_MS);
+      state.current = { chosen: index - rackWindow(months.length, index).start, at: 0, instant: reduced };
+      const { month, track_ids } = months[index];
+      wanted.current = month;
+      if (track_ids.length === 0) return;
+      api.month(month).then(
+        (loaded) => wanted.current === month && setDetail(loaded),
+        () => wanted.current === month && setDetailError("この月の曲目を読み込めませんでした。"),
+      );
     },
     [months, reduced],
   );
@@ -56,8 +48,6 @@ export default function MonthsPage() {
   useEffect(() => {
     if (months && months.length > 0 && selected < 0) choose(defaultMonth(months));
   }, [months, selected, choose]);
-
-  useEffect(() => () => clearTimeout(timer.current), []);
 
   if (error) return <Page kicker="LINER NOTES · JUKEBOX" title="月ごとの盤"><p className="status" role="alert">{error}</p></Page>;
   if (!months) return <Page kicker="LINER NOTES · JUKEBOX" title="月ごとの盤"><p className="status">読み込み中…</p></Page>;
@@ -86,7 +76,7 @@ export default function MonthsPage() {
         }}>
           {webgl ? (
             <Jukebox
-              records={shown.map((m) => ({ key: m.month, label: labelColor(m.track_ids.length) }))}
+              records={shown.map((m) => ({ key: m.month, label: labelColor(m.track_ids.length), songs: m.track_ids.length, caption: m.month.replace("-", ".") }))}
               state={state}
               onPick={(slot) => choose(window_.start + slot)}
             />
