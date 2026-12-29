@@ -7,6 +7,7 @@ import "./listen.css";
 
 import AskGemini from "@/components/AskGemini";
 import Header from "@/components/Header";
+import { PageTitle } from "@/components/Page";
 import { api, type NextPage, type NextSong } from "@/lib/api";
 import { SPOTIFY_ATTRIBUTION } from "@/lib/labels";
 import { useAction } from "@/lib/useLoad";
@@ -123,9 +124,7 @@ export default function ListenPage() {
       <Header />
       <main className="listen" aria-busy={!songs}>
         <div className="listen-title">
-          <p className="kicker">NEXT</p>
-          <h1 className="page-title">次に聴く曲</h1>
-          <p className="lead">まだ評価していない曲が続きます。ハートと×で、次の選び方が変わります。</p>
+          <PageTitle kicker="NEXT" title="次に聴く曲" lead="まだ評価していない曲が続きます。ハートと×で、次の選び方が変わります。" />
         </div>
 
         {page && (page.stations.length > 0 || (page.gemini && page.spotify === "ok")) && (
