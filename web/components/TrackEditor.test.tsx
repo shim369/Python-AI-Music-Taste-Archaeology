@@ -3,8 +3,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { TagSummary, TrackSummary } from "@/lib/api";
+import { api, ApiError, type TagSummary, type TrackSummary } from "@/lib/api";
 import TrackEditor from "./TrackEditor";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
 const track: TrackSummary = {
   id: 7,
@@ -34,6 +36,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.spyOn(api, "tagSuggestionState").mockResolvedValue({ gemini_enabled: true });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div");
   document.body.append(container);
@@ -43,6 +46,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  vi.restoreAllMocks();
 });
 
 function byText(selector: string, text: string): HTMLElement {
@@ -76,5 +80,41 @@ describe("TrackEditor", () => {
     await act(async () => byText("button", "保存").click());
 
     expect(onSubmit).toHaveBeenCalledWith({ rating: { verdict: "like", score: 5, comment: null }, tagIds: [1], tagsReviewed: false });
+  });
+
+  it("offers tags from the comment and attaches only the ones that are picked", async () => {
+    const onSubmit = vi.fn();
+    const onTagCreated = vi.fn();
+    const suggest = vi.spyOn(api, "suggestTags").mockResolvedValue({ known: [1], new: ["声が近い", "静か"] });
+    const create = vi.spyOn(api, "createTag").mockResolvedValue({ id: 3, name: "声が近い", description: null, track_count: 0 });
+    await act(async () => root.render(<TrackEditor track={{ ...track, comment: "夜、声が近い" }} tags={tags} submitLabel="保存" forceReviewed onSubmit={onSubmit} onTagCreated={onTagCreated} />));
+
+    await act(async () => byText("button", "タグ案を出す").click());
+    expect(suggest).toHaveBeenCalledWith(7, "夜、声が近い");
+    expect(create).not.toHaveBeenCalled();
+    await act(async () => byText("button", "+ 夜に聴く").click());
+    await act(async () => byText("button", "+ 声が近い").click());
+
+    expect(create).toHaveBeenCalledExactlyOnceWith("声が近い", null);
+    expect(onTagCreated).toHaveBeenCalledOnce();
+    expect([...container.querySelectorAll(".suggested")].map((e) => e.textContent)).toEqual(["+ 静か新しいタグ"]);
+    await act(async () => byText("button", "保存").click());
+    expect(onSubmit.mock.calls[0][0].tagIds).toEqual([1, 3]);
+  });
+
+  it("asks nothing without a comment and shows why a comment was not sent", async () => {
+    vi.spyOn(api, "suggestTags").mockRejectedValue(new ApiError("曲名は送りません。", 422));
+    await act(async () => root.render(<TrackEditor track={track} tags={tags} submitLabel="保存" onSubmit={vi.fn()} />));
+    expect((byText("button", "タグ案を出す") as HTMLButtonElement).disabled).toBe(true);
+
+    await act(async () => root.render(<TrackEditor key="b" track={{ ...track, comment: "曲A" }} tags={tags} submitLabel="保存" onSubmit={vi.fn()} />));
+    await act(async () => byText("button", "タグ案を出す").click());
+    expect(container.querySelector("[role=alert]")?.textContent).toBe("曲名は送りません。");
+  });
+
+  it("has no suggestions when Gemini is not set up", async () => {
+    vi.spyOn(api, "tagSuggestionState").mockResolvedValue({ gemini_enabled: false });
+    await act(async () => root.render(<TrackEditor track={track} tags={tags} submitLabel="保存" onSubmit={vi.fn()} />));
+    expect(container.textContent).not.toContain("タグ案");
   });
 });

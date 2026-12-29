@@ -9,7 +9,7 @@ The user interface is in Japanese.
 ## Features
 
 - **Collect:** import saved, top and recently played tracks from Spotify, search Spotify or add tracks manually.
-- **Rate:** listen to tracks while adding a verdict, an optional 1–5 star rating, subjective tags and comments.
+- **Rate:** listen to tracks while adding a verdict, an optional 1–5 star rating, subjective tags and comments. Gemini can suggest tags from what you wrote (optional).
 - **Listen:** the home screen has one record a day with six automatically chosen tracks. Put the needle down to play them from the top.
 - **Explore:** browse a monthly jukebox of your listening preferences.
 - **Analyze:** see which tags go with the songs you like, and which artists you like most songs by.

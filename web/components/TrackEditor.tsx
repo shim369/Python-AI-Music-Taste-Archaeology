@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 
 import type { RatingInput, TagSummary, TrackSummary, Verdict } from "@/lib/api";
 import { ORIGIN_LABELS, SPOTIFY_ATTRIBUTION, VERDICT_LABELS, VERDICTS } from "@/lib/labels";
+import TagSuggestions from "./TagSuggestions";
 
 export interface EditorValues {
   rating: RatingInput;
@@ -40,6 +41,7 @@ export default function TrackEditor({
   forceReviewed = false,
   busy = false,
   onSubmit,
+  onTagCreated,
 }: {
   track: TrackSummary;
   tags: TagSummary[];
@@ -47,15 +49,25 @@ export default function TrackEditor({
   forceReviewed?: boolean;
   busy?: boolean;
   onSubmit: (values: EditorValues) => void;
+  onTagCreated?: () => void;
 }) {
   const [verdict, setVerdict] = useState<Verdict>(track.verdict === "unrated" && forceReviewed ? "like" : track.verdict);
   const [score, setScore] = useState<number | null>(track.score);
   const [comment, setComment] = useState(track.comment ?? "");
   const [tagIds, setTagIds] = useState<number[]>(track.tag_ids);
   const [reviewed, setReviewed] = useState(track.tags_reviewed);
+  const [created, setCreated] = useState<TagSummary[]>([]); // made from a suggestion, not in `tags` yet
+  const allTags = [...tags, ...created.filter((c) => !tags.some((t) => t.id === c.id))];
 
   function toggleTag(id: number) {
     setTagIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  }
+
+  function pickSuggestion(tag: TagSummary) {
+    setTagIds((ids) => (ids.includes(tag.id) ? ids : [...ids, tag.id]));
+    if (allTags.some((t) => t.id === tag.id)) return;
+    setCreated((list) => [...list, tag]);
+    onTagCreated?.();
   }
 
   function submit(event: FormEvent) {
@@ -92,13 +104,18 @@ export default function TrackEditor({
           ))}
         </div>
       </fieldset>
+      <label className="field">
+        コメント（任意）
+        <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={5000} rows={2} />
+      </label>
+      <TagSuggestions trackId={track.id} comment={comment} tags={allTags} tagIds={tagIds} onPick={pickSuggestion} />
       <fieldset>
         <legend>主観タグ</legend>
-        {tags.length === 0 ? (
+        {allTags.length === 0 ? (
           <p className="meta small">タグはまだありません。Tags で作れます。</p>
         ) : (
           <div className="chips">
-            {tags.map((tag) => (
+            {allTags.map((tag) => (
               <label key={tag.id} className={tagIds.includes(tag.id) ? "chip on" : "chip"}>
                 <input type="checkbox" checked={tagIds.includes(tag.id)} onChange={() => toggleTag(tag.id)} />
                 {tag.name}
@@ -115,10 +132,6 @@ export default function TrackEditor({
           </label>
         )}
       </fieldset>
-      <label className="field">
-        コメント（任意）
-        <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={5000} rows={2} />
-      </label>
       <button type="submit" className="primary" disabled={busy}>
         {busy ? "保存中…" : submitLabel}
       </button>

@@ -1171,6 +1171,28 @@ button:disabled {
   outline-offset: 2px;
 }
 
+/* Tags that Gemini proposes: dashed until they are chosen. */
+.tag-suggestions {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.tag-suggestions p {
+  margin: 0;
+}
+
+.chip.suggested {
+  gap: 8px;
+  border-style: dashed;
+  border-color: var(--red);
+  background: none;
+}
+
+.chip.suggested:hover {
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+}
+
 /* Lists ---------------------------------------------------------------- */
 
 .filters {
