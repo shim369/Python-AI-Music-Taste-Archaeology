@@ -16,7 +16,7 @@ The user interface is in Japanese.
 | --- | --- |
 | ![Tags that go with liked songs, a hypothesis the ratings refuted, and a reworked one](docs/screenshots/analysis.jpg) | ![Rating a song, with tags suggested by Gemini from the comment](docs/screenshots/queue.jpg) |
 
-Recorded locally with made-up songs, artists, covers and ratings. A dashed box stands in for Spotify's embedded player.
+Recorded locally with real songs in Spotify's embedded player. The ratings, tags and comments are made up. Song details and cover art are from Spotify and belong to their respective owners.
 
 ## Features
 
