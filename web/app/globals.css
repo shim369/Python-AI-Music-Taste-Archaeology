@@ -1312,7 +1312,7 @@ td.name {
 /* One cabinet seen from the front. --u is a hundredth of the drawing it was built from:
    the cabinet is 12.2u wide, and on a computer all of it fits into the window. */
 .jukebox {
-  --u: clamp(62px, min((100vw - 48px) / 12.2, (100svh - 118px) / 8.08), 124px);
+  --u: clamp(58px, min((100vw - 48px) / 12.2, (100svh - 208px) / 7.98), 124px);
   --lacquer: #efe4d1;
   --lacquer-dark: #cbbca3;
   --black: #211d1a;
@@ -1402,7 +1402,7 @@ td.name {
   box-shadow: 0 2px 1px #fffaf0, inset 0 2px 5px rgb(0 0 0 / 60%);
 }
 
-.cabinet-panel > p {
+.cabinet-panel > .message {
   display: grid;
   place-items: center;
   height: calc(var(--u) * 2.32);
@@ -1488,21 +1488,80 @@ td.name {
   white-space: nowrap;
 }
 
-a.card:hover,
-a.card:focus-visible {
+button.card {
+  width: 100%;
+  border: 0;
+  padding-block: 0;
+  padding-left: 0;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+
+:is(a, button).card:hover {
+  background: #fffaf0;
+}
+
+:is(a, button).card:active {
+  filter: brightness(0.94);
+}
+
+/* The song that is playing. */
+.card.on,
+.card.on:hover {
   background: var(--red);
   color: var(--paper);
 }
 
-a.card:hover .no,
-a.card:focus-visible .no {
+.card.on .no {
   background: #f7efe0;
   color: var(--red);
 }
 
-a.card:hover .artist,
-a.card:focus-visible .artist {
+.card.on .artist {
   color: inherit;
+}
+
+.card .eq {
+  position: static;
+}
+
+.card.sounding .eq {
+  display: flex;
+}
+
+.card.sounding .no-text,
+.card.paused .no-text {
+  display: none;
+}
+
+.card.sounding .eq i {
+  animation: eq 0.9s ease-in-out infinite alternate;
+}
+
+.card.sounding .eq i:nth-child(2) {
+  animation-duration: 0.62s;
+}
+
+.card.sounding .eq i:nth-child(3) {
+  animation-duration: 0.76s;
+}
+
+.card.paused .no::before {
+  content: "";
+  width: 11px;
+  height: 14px;
+  background: currentcolor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+/* Not on Spotify, so it cannot be played here. */
+.card.mute {
+  background: #cfc4b1;
+}
+
+.card.mute .no {
+  background: #8d8272;
 }
 
 /* Round steel buttons: the next eight songs, another year. */
@@ -1606,35 +1665,52 @@ a.card:focus-visible .artist {
   color: #fff6ea;
 }
 
+/* The foot of the cabinet: year, Spotify's own player in a recess, credit. Spotify's terms
+   want the player seen as it is, so nothing covers it. */
+.cabinet-base {
+  display: grid;
+  grid-template: "year player credit" minmax(40px, auto) / 1fr minmax(0, 470px) 1fr;
+  align-items: center;
+  gap: 20px;
+  padding-bottom: 14px;
+}
+
+.cabinet-player {
+  grid-area: player;
+  padding: 5px;
+  border-radius: 17px;
+  background: var(--black);
+  box-shadow: 0 2px 1px #fffaf0, inset 0 2px 5px #000;
+}
+
+.cabinet-player.off {
+  display: none;
+}
+
+.cabinet-player .liked-embed {
+  background: rgb(255 255 255 / 7%);
+}
+
 .cabinet-year {
+  grid-area: year;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-self: start;
   gap: 16px;
   font: 700 calc(var(--u) * 0.26) / 1 var(--serif);
   letter-spacing: 0.06em;
 }
 
 .cabinet-credit {
-  margin: 0 0 12px;
+  grid-area: credit;
   color: var(--sub);
   font-size: 11px;
   text-align: right;
 }
 
-/* With several years there is one row more to fit in. */
-.jukebox:has(.cabinet-year) {
-  --u: clamp(62px, min((100vw - 48px) / 12.2, (100svh - 170px) / 8.2), 124px);
-}
-
-.cabinet-year + .cabinet-credit {
-  margin-top: calc(var(--u) * -0.19 - 26px);
-}
-
 /* Phones and upright tablets: one column. */
 @media (max-width: 800px), (max-width: 1100px) and (orientation: portrait) {
-  .jukebox,
-  .jukebox:has(.cabinet-year) {
+  .jukebox {
     --u: calc((100vw - 16px) / 7);
   }
 
@@ -1667,9 +1743,19 @@ a.card:focus-visible .artist {
     height: clamp(46px, 7vw, 72px);
   }
 
+  .cabinet-base {
+    display: contents;
+  }
+
   .cabinet-year {
     order: 2;
+    justify-self: auto;
+    align-self: center;
     font-size: 18px;
+  }
+
+  .cabinet-player {
+    order: 2;
   }
 
   .cabinet-panel {
@@ -1720,10 +1806,8 @@ a.card:focus-visible .artist {
     position: static;
   }
 
-  .cabinet-credit,
-  .cabinet-year + .cabinet-credit {
+  .cabinet-credit {
     order: 4;
-    margin: 0;
   }
 }
 
@@ -1747,6 +1831,7 @@ a.card:focus-visible .artist {
   }
 
   .card,
+  .card i,
   .key,
   .turntable-home *,
   .turntable-home *::before,

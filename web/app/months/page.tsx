@@ -7,7 +7,9 @@ import Header from "@/components/Header";
 import { api, type MonthDetail } from "@/lib/api";
 import { CARDS, isLong, monthInYear, monthNumber, pageCount, recordsOf, yearsOf } from "@/lib/jukebox";
 import { monthLabel, SPOTIFY_ATTRIBUTION } from "@/lib/labels";
+import { spotifyUri } from "@/lib/songs";
 import { useLoad, usePrefersReducedMotion, useWebGL } from "@/lib/useLoad";
+import { useNeedleSound } from "@/lib/useNeedleSound";
 
 const Jukebox = dynamic(() => import("@/components/Jukebox"), { ssr: false });
 
@@ -35,20 +37,36 @@ function Step({ back, label, disabled, onClick }: { back?: boolean; label: strin
 
 type Song = MonthDetail["tracks"][number]["track"];
 
-function TitleCard({ song, no }: { song: Song; no: number }) {
+type CardState = "" | "on" | "on sounding" | "paused";
+
+// Pressing a card plays its song on this page. Songs that are not on Spotify cannot be
+// pressed; if Spotify's player does not load at all, the cards lead to Spotify instead.
+function TitleCard({ song, no, state, link, onPress }: { song: Song; no: number; state: CardState; link: boolean; onPress: () => void }) {
   const inner = (
     <>
-      <span className="no">{no}</span>
+      <span className="no">
+        <span className="no-text">{no}</span>
+        <span className="eq" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+      </span>
       <span className={isLong(song.title) ? "name long" : "name"}>{song.title}</span>
       <span className="artist">{song.artists.join(", ")}</span>
     </>
   );
-  return song.spotify_url ? (
-    <a className="card" href={song.spotify_url} target="_blank" rel="noreferrer">
+  if (!spotifyUri(song.spotify_url)) return <span className="card mute">{inner}</span>;
+  if (link)
+    return (
+      <a className="card" href={song.spotify_url!} target="_blank" rel="noreferrer">
+        {inner}
+      </a>
+    );
+  return (
+    <button type="button" className={`card ${state}`} aria-pressed={state.startsWith("on")} onClick={onPress}>
       {inner}
-    </a>
-  ) : (
-    <span className="card">{inner}</span>
+    </button>
   );
 }
 
@@ -60,6 +78,7 @@ export default function MonthsPage() {
   const [page, setPage] = useState(0);
   const [detail, setDetail] = useState<MonthDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [track, setTrack] = useState<number | null>(null); // the song that was pressed last
   const wanted = useRef(""); // the month whose songs were asked for last
   const keys = useRef<HTMLDivElement>(null);
 
@@ -68,6 +87,7 @@ export default function MonthsPage() {
     wanted.current = next;
     setMonth(next);
     setPage(0);
+    setTrack(null);
     setDetail(null);
     setDetailError(null);
     api.month(next).then(
@@ -91,6 +111,37 @@ export default function MonthsPage() {
 
   const shown = useMemo(() => records.map((m) => ({ key: m.month, month: monthNumber(m.month), year, songs: m.track_ids.length })), [records, year]);
   const chosen = records.findIndex((m) => m.month === month);
+
+  const uris = useMemo(() => detail?.tracks.map((t) => spotifyUri(t.track.spotify_url)) ?? [], [detail]);
+  const first = uris.findIndex((uri) => uri !== null);
+  const index = track ?? Math.max(0, first);
+  const sound = useNeedleSound({
+    uris,
+    record: detail && first >= 0 ? detail.summary.month : "",
+    index,
+    down: track !== null,
+    onStartedElsewhere: () => setTrack(index),
+    // On to the next song of the month; the cards turn with it, unless another page is being read.
+    onEnded: (ended) => {
+      const next = uris.findIndex((uri, i) => i > ended && uri !== null);
+      if (next < 0) return;
+      setTrack(next);
+      if (page === Math.floor(ended / CARDS)) setPage(Math.floor(next / CARDS));
+    },
+  });
+  const { playing, silent, stuck, lifted } = sound;
+
+  function press(song: number) {
+    if (song !== track) setTrack(song);
+    else if (lifted) sound.resume();
+    else if (!silent) sound.pause(); // while silent, the tap itself lets the sound through
+  }
+
+  function cardState(song: number): CardState {
+    if (song !== track) return "";
+    if (lifted) return "paused";
+    return playing ? "on sounding" : "on";
+  }
 
   function turnYear(by: number) {
     const next = month && monthInYear(months ?? [], years[years.indexOf(year) + by] ?? "", month);
@@ -123,13 +174,24 @@ export default function MonthsPage() {
         <h2 className="visually-hidden" aria-live="polite">
           {detail && month && `${monthLabel(month)}の曲目 ${detail.tracks.length}曲`}
         </h2>
+        <p className="visually-hidden" role="status">
+          {playing && track !== null && `${detail?.tracks[track]?.track.title} を再生中`}
+        </p>
         {message ? (
-          <p role={empty ? undefined : "alert"}>{message}</p>
+          <p className="message" role={empty ? undefined : "alert"}>{message}</p>
         ) : (
           <ol className="cards" key={`${month} ${page} ${detail ? "" : "loading"}`}>
             {Array.from({ length: CARDS }, (_, i) => (
               <li key={i} style={{ "--i": i } as CSSProperties} className={songs[i] ? undefined : "vacant"} aria-hidden={songs[i] ? undefined : true}>
-                {songs[i] && <TitleCard song={songs[i].track} no={page * CARDS + i + 1} />}
+                {songs[i] && (
+                  <TitleCard
+                    song={songs[i].track}
+                    no={page * CARDS + i + 1}
+                    state={cardState(page * CARDS + i)}
+                    link={sound.failed}
+                    onPress={() => press(page * CARDS + i)}
+                  />
+                )}
               </li>
             ))}
           </ol>
@@ -162,14 +224,19 @@ export default function MonthsPage() {
         })}
       </div>
 
-      {years.length > 1 && (
-        <div className="cabinet-year" role="group" aria-label="年">
-          <Step back label="前の年" disabled={year === years[0]} onClick={() => turnYear(-1)} />
-          <span aria-live="polite">{year}</span>
-          <Step label="次の年" disabled={year === years.at(-1)} onClick={() => turnYear(1)} />
+      <div className="cabinet-base">
+        {years.length > 1 && (
+          <div className="cabinet-year" role="group" aria-label="年">
+            <Step back label="前の年" disabled={year === years[0]} onClick={() => turnYear(-1)} />
+            <span aria-live="polite">{year}</span>
+            <Step label="次の年" disabled={year === years.at(-1)} onClick={() => turnYear(1)} />
+          </div>
+        )}
+        <div className={["cabinet-player", stuck && "is-stuck", (first < 0 || sound.failed) && "off"].filter(Boolean).join(" ")}>
+          <div ref={sound.slot} className="liked-embed" />
         </div>
-      )}
-      {fromSpotify && <footer className="cabinet-credit">{SPOTIFY_ATTRIBUTION}</footer>}
+        {fromSpotify && <footer className="cabinet-credit">{SPOTIFY_ATTRIBUTION}</footer>}
+      </div>
     </Cabinet>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 // Ties Spotify's embedded player to the needle: needle on a track = that track's song
-// plays, needle up = silence.
+// plays, needle up = silence. The jukebox uses it too: there a chosen song card is the needle.
 //
 // Browsers only allow sound after the visitor has clicked, tapped or pressed a key once on
 // the page, and scrolling does not count. Until then the needle hovers over its groove
@@ -19,7 +19,8 @@ const END_MS = 2500; // a player that stops this close to the end has finished t
 const FALSE_START_MS = 1500; // a player that stops this soon was stopped by the browser, not by a person
 
 interface Options {
-  uris: string[]; // the Spotify song of each record track
+  uris: (string | null)[]; // the Spotify song of each record track, null if it has none
+  record?: string; // another record gets a new player, which shows its first song and is silent
   index: number; // the record track whose turn it is
   down: boolean; // the arm has brought the needle to the record
   onStartedElsewhere: () => void; // play was pressed inside the Spotify player while the arm was away
@@ -42,7 +43,7 @@ export interface NeedleSound {
 
 const activated = () => navigator.userActivation?.hasBeenActive ?? false;
 
-export function useNeedleSound({ uris, index, down, onStartedElsewhere, onEnded }: Options): NeedleSound {
+export function useNeedleSound({ uris, record = "", index, down, onStartedElsewhere, onEnded }: Options): NeedleSound {
   const slot = useRef<HTMLDivElement>(null);
   const controller = useRef<SpotifyController | null>(null);
   const position = useRef(0);
@@ -109,10 +110,9 @@ export function useNeedleSound({ uris, index, down, onStartedElsewhere, onEnded 
   }, []);
 
   // The player is created up front, so it is ready when the needle lands.
-  const initial = useRef(uri);
   useEffect(() => {
     const container = slot.current;
-    const first = initial.current;
+    const first = now.current.uri;
     if (!container || !first) return;
     let alive = true;
     // Spotify replaces this element with its iframe, so React must not own it.
@@ -177,9 +177,14 @@ export function useNeedleSound({ uris, index, down, onStartedElsewhere, onEnded 
       controller.current?.destroy();
       controller.current = null;
       container.replaceChildren();
+      loaded.current = "";
+      position.current = 0;
+      remaining.current = Infinity;
+      Object.assign(now.current, { playing: false, starting: false });
       setReady(false);
+      setPlaying(false);
     };
-  }, []);
+  }, [record]);
 
   useEffect(() => {
     if (!ready) return;
