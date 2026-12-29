@@ -12,8 +12,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from music_taste.api.deps import get_engine
-from music_taste.config import get_settings
+from music_taste.config import AnalysisThresholds, get_settings
 from music_taste.database.models import AnalysisRun, HypothesisCheck, RunStatus
+from music_taste.services.hypothesis.picks import Pick
+from music_taste.services.hypothesis.service import HypothesisService
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/test-model:generateContent"
 KEY = "test-gemini-key"
@@ -66,12 +68,16 @@ def fill(api: TestClient, n: int = 6) -> int:
     return tag
 
 
+def picks() -> list[Pick]:
+    with Session(get_engine()) as s:
+        return HypothesisService(s, AnalysisThresholds()).pick(limit=10, skip=())
+
+
 def test_requires_login(client: TestClient) -> None:
     for method, path in (
         ("GET", "/api/hypotheses"),
         ("POST", "/api/hypotheses/generate"),
         ("DELETE", "/api/hypotheses/1"),
-        ("GET", "/api/picks"),
     ):
         assert client.request(method, path).status_code == 401
 
@@ -104,10 +110,8 @@ def test_generates_checks_and_picks(api: TestClient, gemini: respx.Route) -> Non
     )
     assert hypothesis["genres"] == ["shoegaze"]
 
-    report = api.get("/api/picks").json()
-    assert report["from_hypotheses"] is True
-    [pick] = report["picks"]
-    assert (pick["track"]["id"], pick["basis"], pick["match"]) == (waiting, "supported", "artist")
+    [pick] = picks()
+    assert (pick.track.id, pick.basis, pick.match) == (waiting, "supported", "artist")
 
     with Session(get_engine()) as s:
         run = s.scalars(select(AnalysisRun)).one()
@@ -143,7 +147,7 @@ def test_a_deleted_tag_makes_the_hypothesis_uncheckable(
 
     [hypothesis] = api.get("/api/hypotheses").json()["hypotheses"]
     assert hypothesis["judgement"]["verdict"] == "not_evaluable"
-    assert api.get("/api/picks").json()["picks"] == []
+    assert picks() == []
 
 
 @pytest.mark.parametrize(
@@ -181,12 +185,12 @@ def test_a_timeout_is_reported(api: TestClient, gemini: respx.Route) -> None:
 
 
 def test_too_few_ratings_ask_nothing_of_gemini(api: TestClient, gemini: respx.Route) -> None:
-    fill(api, 2)
+    fill(api, 1)
 
     result = api.post("/api/hypotheses/generate")
 
     assert (result.status_code, result.json()["code"]) == (409, "not_enough_ratings")
-    assert api.get("/api/hypotheses").json()["preview"]["needed"] == 6
+    assert api.get("/api/hypotheses").json()["preview"]["needed"] == 1
     assert not gemini.called
 
 
@@ -198,12 +202,4 @@ def test_without_a_key_tracks_are_still_picked_from_tag_tendencies(api: TestClie
     result = api.post("/api/hypotheses/generate")
     assert (result.status_code, result.json()["code"]) == (503, "gemini_not_configured")
 
-    report = api.get("/api/picks").json()
-    assert report["from_hypotheses"] is False
-    assert [p["track"]["id"] for p in report["picks"]] == [waiting]
-
-
-def test_empty_library_explains_itself(api: TestClient) -> None:
-    report = api.get("/api/picks").json()
-    assert report["picks"] == []
-    assert "評価待ちの曲がありません" in report["notes"][0]
+    assert [p.track.id for p in picks()] == [waiting]

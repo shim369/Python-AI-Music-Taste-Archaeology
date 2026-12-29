@@ -51,7 +51,7 @@ uv run music-taste hash-password   # → MUSIC_TASTE_LOGIN_PASSWORD_HASH（パ�
 | `MUSIC_TASTE_SPOTIFY_CLIENT_ID` | Spotify アプリの Client ID |
 | `MUSIC_TASTE_SPOTIFY_REDIRECT_URI` | `https://<Vercel のドメイン>/api/spotify/callback` |
 
-仮説を立てる機能を使うときは、次の2つも入れます（なくても、ほかの機能とタグの傾向からの選曲は動きます）。
+仮説を立てる機能を使うときは、次の2つも入れます（なくても、「次に聴く曲」をふくむほかの機能は動きます）。
 
 | 変数 | 内容 |
 |---|---|

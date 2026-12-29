@@ -44,6 +44,9 @@ _STATUS = {
 }
 
 
+MIN_RATED = 3  # with reviewed tags, before Gemini is asked
+
+
 class NotEnoughRatingsError(GeminiError):
     code = "not_enough_ratings"
     http_status = 409
@@ -56,6 +59,7 @@ class HypothesisView(BaseModel):
     uncertainty: str | None
     created_at: datetime
     tags: list[str]
+    tag_ids: list[int]
     metric: Metric
     direction: Direction
     genres: list[str]
@@ -75,13 +79,6 @@ class GenerateResult(BaseModel):
     known: int
     # Answers that named an unknown tag.
     dropped: int
-
-
-class PicksReport(BaseModel):
-    picks: list[Pick]
-    # False: there are no hypotheses yet, so single-tag tendencies were used instead.
-    from_hypotheses: bool
-    notes: list[str]
 
 
 @dataclass(frozen=True)
@@ -107,9 +104,12 @@ class HypothesisService:
         return self._preview(lib)
 
     def list_active(self) -> list[HypothesisView]:
+        active = self._active()
+        if not active:
+            return []
         lib = self._load()
         views = []
-        for row, rule in self._active():
+        for row, rule in active:
             views.append(
                 HypothesisView(
                     id=row.id,
@@ -118,6 +118,7 @@ class HypothesisService:
                     uncertainty=row.uncertainty_note,
                     created_at=row.created_at,
                     tags=_names(rule, lib),
+                    tag_ids=list(rule.tag_ids),
                     metric=rule.metric,
                     direction=rule.direction,
                     genres=list(rule.genres),
@@ -125,14 +126,6 @@ class HypothesisService:
                 )
             )
         return views
-
-    def picks(self) -> PicksReport:
-        lib = self._load()
-        active = self._active()
-        picks = pick_tracks(lib.tracks, self._rules(lib, active))
-        return PicksReport(
-            picks=picks, from_hypotheses=bool(active), notes=[] if picks else _why_empty(lib)
-        )
 
     def pick(self, *, limit: int, skip: Collection[int]) -> list[Pick]:
         """The best unrated tracks other than the ones in `skip`."""
@@ -234,9 +227,10 @@ class HypothesisService:
 
     def _preview(self, lib: _Library) -> Preview:
         built = build_payload(lib.tracks, lib.tags, self._t)
-        # A comparison needs two groups, so ask for enough tracks to fill both.
+        # Too few to confirm anything, but enough for a first guess: the ratings that follow
+        # settle it, and meanwhile the hypothesis already leads to songs.
         n = built.payload.all_tracks.n
-        return Preview(built=built, needed=max(0, self._t.min_group_size * 2 - n))
+        return Preview(built=built, needed=max(0, MIN_RATED - n))
 
     def _rules(self, lib: _Library, active: Sequence[tuple[Hypothesis, Rule]]) -> list[JudgedRule]:
         """The hypotheses, or single-tag tendencies while there are none."""
@@ -296,14 +290,3 @@ class HypothesisService:
 
 def _names(rule: Rule, lib: _Library) -> list[str]:
     return [lib.tag_names.get(i, "（削除されたタグ）") for i in rule.tag_ids]
-
-
-def _why_empty(lib: _Library) -> list[str]:
-    if not any(not t.is_rated for t in lib.tracks):
-        return ["評価待ちの曲がありません。Spotify から曲を取り込むと、そこから選びます。"]
-    if not any(t.is_rated and t.tags_reviewed for t in lib.tracks):
-        return ["評価とタグ付けの済んだ曲がまだありません。何曲か評価すると選べるようになります。"]
-    return [
-        "いまの仮説に合う評価待ちの曲は見つかりませんでした。"
-        "評価とタグが増えると、アーティストの傾向からも選べるようになります。"
-    ]

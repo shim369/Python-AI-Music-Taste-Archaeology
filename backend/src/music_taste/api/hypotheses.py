@@ -1,4 +1,4 @@
-"""Hypotheses worded by Gemini, checked by the app, and the tracks picked from them."""
+"""Hypotheses worded by Gemini and checked by the app. They are stations in `/api/next`."""
 
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ from music_taste.services.hypothesis.service import (
     GenerateResult,
     HypothesisService,
     HypothesisView,
-    PicksReport,
     Preview,
 )
 
@@ -53,8 +52,3 @@ def generate(session: SessionDep, settings: SettingsDep) -> GenerateResult | JSO
 @router.delete("/hypotheses/{hypothesis_id}", status_code=status.HTTP_204_NO_CONTENT)
 def dismiss(hypothesis_id: int, session: SessionDep, settings: SettingsDep) -> None:
     HypothesisService(session, settings.thresholds).dismiss(hypothesis_id)
-
-
-@router.get("/picks")
-def picks(session: SessionDep, settings: SettingsDep) -> PicksReport:
-    return HypothesisService(session, settings.thresholds).picks()

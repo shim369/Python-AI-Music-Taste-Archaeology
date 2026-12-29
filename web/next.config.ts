@@ -7,6 +7,9 @@ const apiOrigin = process.env.API_ORIGIN ?? (process.env.NODE_ENV === "developme
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  async redirects() {
+    return [{ source: "/hypotheses", destination: "/listen", permanent: true }];
+  },
   async rewrites() {
     return apiOrigin ? [{ source: "/api/:path*", destination: `${apiOrigin}/api/:path*` }] : [];
   },
