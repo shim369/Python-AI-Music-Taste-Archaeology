@@ -1314,15 +1314,23 @@ td.name {
 /* One cabinet seen from the front. --u is a hundredth of the drawing it was built from:
    the cabinet is 12.2u wide, and on a computer all of it fits into the window. */
 .jukebox {
-  --u: clamp(58px, min((100vw - 48px) / 12.2, (100svh - 232px) / 7.98), 124px);
+  --u: clamp(58px, min((100vw - 48px) / 12.2, (100svh - 400px) / 7.98), 124px);
   --lacquer: #efe4d1;
   --lacquer-dark: #cbbca3;
   --black: #211d1a;
   min-height: calc(100vh - 84px);
   min-height: calc(100svh - 84px);
   display: grid;
+  grid-template: auto 1fr / minmax(0, 1fr);
   justify-items: center;
   overflow: hidden;
+}
+
+/* In the same place as the title of the other pages (.page). */
+.jukebox-title {
+  width: 100%;
+  max-width: 1100px;
+  padding: 32px clamp(20px, 4vw, 48px) 8px;
 }
 
 .cabinet {
