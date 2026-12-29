@@ -4,8 +4,9 @@
 // plays, needle up = silence.
 //
 // Browsers only allow sound after the visitor has clicked, tapped or pressed a key once on
-// the page, and scrolling does not count. When the needle lands before that, `silent` turns
-// on (the page then shows that sound is waiting) and the next tap or key press starts it.
+// the page, and scrolling does not count. Until then the needle hovers over its groove
+// (`held`) and comes down with the sound. If the browser does hold the sound back, `silent`
+// turns on, the page shows a play button, and the next tap or key press starts it.
 
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
@@ -30,6 +31,7 @@ export interface NeedleSound {
   failed: boolean;
   playing: boolean;
   silent: boolean; // the needle is down but the browser holds the sound back
+  held: boolean; // the needle hovers because the sound may not have been let through yet
   stuck: boolean; // even a tap did not start it: only the Spotify player's own button can
   lifted: boolean; // paused: the arm hovers over its groove
   song: Song | null;
@@ -51,6 +53,18 @@ export function useNeedleSound({ songs, index, onStartedElsewhere }: Options): N
   const [playing, setPlaying] = useState(false);
   const [silent, setSilent] = useState(false);
   const [stuck, setStuck] = useState(false);
+
+  const [unlocked, setUnlocked] = useState(false); // clicked, tapped or typed on once
+  useEffect(() => {
+    if (activated()) return setUnlocked(true);
+    const unlock = () => setUnlocked(true);
+    window.addEventListener("pointerup", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => {
+      window.removeEventListener("pointerup", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, []);
   const [skips, setSkips] = useState<number[]>([]);
 
   // A pause belongs to one landing of the needle: moving to another track plays again.
@@ -199,6 +213,7 @@ export function useNeedleSound({ songs, index, onStartedElsewhere }: Options): N
     failed,
     playing,
     silent,
+    held: wanted && !playing && (silent || !unlocked),
     stuck,
     lifted,
     song,

@@ -143,12 +143,14 @@ describe("TurntableHome", () => {
     await sleep(1600);
     expect(section().className).toContain("is-waiting");
     expect(player.resume).toHaveBeenCalledTimes(1);
+    expect(container.querySelector("button.tap-to-play")).not.toBeNull();
 
     setActivated(true);
     await act(async () => void document.body.dispatchEvent(new Event("pointerup", { bubbles: true })));
     expect(player.resume).toHaveBeenCalledTimes(2);
     await report(false);
     expect(section().className).not.toContain("is-waiting");
+    expect(container.querySelector("button.tap-to-play")).toBeNull();
   });
 
   it("points at the Spotify player when even a tap does not start it", async () => {
