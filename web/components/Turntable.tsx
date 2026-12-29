@@ -75,7 +75,7 @@ function Rig({ motion }: Pick<SceneProps, "motion">) {
 }
 
 // Soft studio reflections for the metal and the lacquer, without loading an image.
-function Studio() {
+export function Studio() {
   const { gl, scene } = useThree();
   useEffect(() => {
     const generator = new THREE.PMREMGenerator(gl);
@@ -97,7 +97,7 @@ function Studio() {
 const travelled = ({ deck, song }: TurntableMotion, count: number) => deck.groove + (0.85 * song) / count;
 
 // 33⅓ rpm, in radians per second.
-const PLAYING_SPEED = (100 / 3 / 60) * Math.PI * 2;
+export const PLAYING_SPEED = (100 / 3 / 60) * Math.PI * 2;
 
 function Record({ count, playing, still, caption, onRecord }: Pick<Props, "count" | "playing" | "still" | "caption" | "onRecord">) {
   const spin = useRef<THREE.Group>(null);
@@ -145,7 +145,7 @@ const LEVELS = 120;
 // A ring of small bars around the platter: how far the needle has come is
 // shown in colour, and the bars dance while a song plays. (The player gives no access to
 // the sound itself, so the dance follows the beat of a clock, not the music.)
-function Levels({ motion, count, playing, still }: Pick<SceneProps, "motion" | "count" | "playing" | "still">) {
+export function Levels({ motion, count, playing, still }: Pick<SceneProps, "motion" | "count" | "playing" | "still">) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const energy = useRef(0);
   const dummy = useMemo(() => new THREE.Object3D(), []);
@@ -202,7 +202,7 @@ function Landing({ waiting, still }: Pick<SceneProps, "waiting" | "still">) {
   );
 }
 
-function Tonearm({ motion, playing, lifted, still, count, onArm }: Pick<Props, "motion" | "playing" | "lifted" | "still" | "count" | "onArm">) {
+export function Tonearm({ motion, playing, lifted, still, count, onArm }: Pick<Props, "motion" | "playing" | "lifted" | "still" | "count" | "onArm">) {
   const arm = useRef<THREE.Group>(null);
   const lamp = useRef<THREE.MeshStandardMaterial>(null);
   const cue = useRef(0);
@@ -294,7 +294,7 @@ function Tonearm({ motion, playing, lifted, still, count, onArm }: Pick<Props, "
 
 const PLINTH = { width: 9, depth: 6.7, height: 0.62 };
 
-function Plinth({ playing }: { playing: boolean }) {
+export function Plinth({ playing }: { playing: boolean }) {
   const box = useMemo(() => new RoundedBoxGeometry(PLINTH.width, PLINTH.height, PLINTH.depth, 6, 0.16), []);
   useEffect(() => () => box.dispose(), [box]);
   const lamp = useRef<THREE.MeshStandardMaterial>(null);
