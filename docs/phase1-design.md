@@ -1,6 +1,6 @@
 # Phase 1: 調査・設計レポート
 
-> この設計のときの画面は Streamlit でした。いまは Next.js（`web/`）＋ FastAPI（`backend/`）で Vercel に置く形に変わっています。今の構成は [README](../README.md) と [deploy-vercel.md](deploy-vercel.md) を見てください。
+> この設計のときの画面は Streamlit でした。いまは Next.js（`web/`）＋ FastAPI（`backend/`）で Vercel に置く形に変わっています。今の構成は [README](../README.ja.md) を見てください。
 
 - 調査日: 2026-10-14
 - 改訂: 2026-10-14 r2（ユーザー回答を反映）
