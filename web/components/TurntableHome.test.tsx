@@ -4,18 +4,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { TrackSummary, Verdict } from "@/lib/api";
+import type { TrackSummary } from "@/lib/api";
 import type { Track } from "@/lib/songs";
 import type { PlaybackUpdate } from "@/lib/spotifyEmbed";
 import TurntableHome from "./TurntableHome";
 
 vi.mock("next/dynamic", () => ({ default: () => () => <div data-testid="turntable" /> }));
 
-const answerDaily = vi.fn((_id: number, _verdict: Verdict) => Promise.resolve());
-vi.mock("@/lib/api", async (original) => ({
-  ...(await original<typeof import("@/lib/api")>()),
-  api: { answerDaily: (id: number, verdict: Verdict) => answerDaily(id, verdict) },
-}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
 const track = (no: number, name: string, label: string): Track => ({
@@ -50,6 +45,14 @@ function setReducedMotion(reduced: boolean) {
   }));
 }
 
+// A window 1000 high on a section 1800 high: 800 to scroll, and the needle lands at 720.
+async function scrollTo(y: number) {
+  await act(async () => {
+    Object.defineProperty(window, "scrollY", { configurable: true, value: y });
+    window.dispatchEvent(new Event("scroll"));
+  });
+}
+
 function setActivated(value: boolean) {
   Object.defineProperty(navigator, "userActivation", { configurable: true, value: { hasBeenActive: value } });
 }
@@ -61,6 +64,13 @@ beforeEach(() => {
   HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue(null) as never;
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   setActivated(true);
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 1000 });
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, value: 1800 });
+  window.scrollTo = vi.fn((to: ScrollToOptions | number) => {
+    Object.defineProperty(window, "scrollY", { configurable: true, value: typeof to === "number" ? 0 : to.top });
+    window.dispatchEvent(new Event("scroll"));
+  }) as never;
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -80,7 +90,6 @@ async function render(record = tracks) {
 const sleep = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
 const report = (isPaused: boolean, position = 5000) => act(async () => update({ data: { isPaused, position, duration: 30000 } }));
 const rows = () => container.querySelectorAll<HTMLButtonElement>("button.track");
-const verdict = (v: Verdict) => container.querySelector<HTMLButtonElement>(`.verdicts .${v}`)!;
 const currentRow = () => container.querySelector("[aria-current]")?.textContent ?? "";
 const cue = () => container.querySelector<HTMLButtonElement>("button.cue")!;
 const section = () => container.querySelector("section") as HTMLElement;
@@ -94,29 +103,54 @@ async function playOut() {
   await sleep(400);
 }
 
+// The visitor scrolls the needle onto the record.
+async function land() {
+  await scrollTo(800);
+  await sleep(400);
+}
+
 describe("TurntableHome", () => {
-  it("lists the songs once, on one side, without any words on how to use it", async () => {
+  it("shows the songs and nothing to rate, count or explain", async () => {
     setReducedMotion(true);
     await render();
-    expect([...rows()].map((r) => r.textContent)).toEqual(["1曲aaa 歌手#夜に聴く", "2曲ccc 歌手評価待ち", "3曲bbb 歌手もう一度"]);
-    expect(container.textContent).not.toMatch(/SIDE|好き率|%|pt/);
-    expect(container.textContent).not.toMatch(/スクロール|再生位置/);
+    expect(container.querySelector("h1")?.innerHTML).toBe("今日の盤に、針を落とす。"); // one line
+    expect([...rows()].map((r) => r.textContent)).toEqual(["1曲aaa 歌手#夜に聴く", "2曲ccc 歌手", "3曲bbb 歌手もう一度"]);
+    expect(container.textContent).not.toMatch(/好き|普通|評価|次へ|聴き終わり|SIDE|スクロール|%/);
+    expect(next().getAttribute("aria-label")).toBe("次へ");
   });
 
-  it("starts by itself with the song at the top, also when that one is rated", async () => {
+  it("waits with the arm on its rest until the needle is scrolled onto the record", async () => {
     setReducedMotion(true);
-    await render([{ ...tracks[0], answered: true, track: { ...tracks[0].track, verdict: "like" } }, tracks[1], tracks[2]]);
-    await sleep(400);
+    await render();
+    await sleep(5000);
+    expect(section().className).toContain("is-parked");
+    expect(next().disabled).toBe(true);
+    await scrollTo(600); // on its way
+    await sleep(5000);
+    expect(currentRow()).toBe("");
+    expect(player.resume).not.toHaveBeenCalled();
+
+    await land();
+    expect(section().className).not.toContain("is-parked");
     expect(currentRow()).toContain("曲aaa");
     expect(player.loadUri).not.toHaveBeenCalled(); // the player was created with it
     expect(player.resume).toHaveBeenCalledTimes(1);
   });
 
-  it("brings the arm over first, then plays", async () => {
-    setReducedMotion(false);
+  it("starts at the top even when the browser remembers a place further down", async () => {
+    setReducedMotion(true);
+    Object.defineProperty(window, "scrollY", { configurable: true, value: 800 });
     await render();
     await sleep(1000);
-    expect(rows()[0].hasAttribute("aria-current")).toBe(false);
+    expect(window.scrollY).toBe(0);
+    expect(player.resume).not.toHaveBeenCalled();
+  });
+
+  it("plays only once the arm has come over and down", async () => {
+    setReducedMotion(false);
+    await render();
+    await scrollTo(800);
+    await sleep(1000);
     expect(player.resume).not.toHaveBeenCalled();
     // gsap keeps its own clock, so the test takes the arm to the end of its way.
     await act(async () => gsap.globalTimeline.getChildren().forEach((move) => (move as gsap.core.Tween).progress(1)));
@@ -125,12 +159,55 @@ describe("TurntableHome", () => {
     expect(currentRow()).toContain("曲aaa");
   });
 
+  it("stops when scrolled back up and plays on from there when it lands again", async () => {
+    setReducedMotion(true);
+    await render();
+    await land();
+    await act(async () => next().click());
+    await sleep(400);
+    await report(false);
+    await scrollTo(760); // a slight touch does not lift it
+    expect(player.pause).not.toHaveBeenCalled();
+
+    await scrollTo(100);
+    expect(player.pause).toHaveBeenCalledTimes(1);
+    await report(true);
+    await land();
+    expect(currentRow()).toContain("曲ccc");
+    expect(player.loadUri).toHaveBeenCalledTimes(1); // not loaded again, so it goes on where it stopped
+    expect(player.resume).toHaveBeenCalledTimes(3);
+  });
+
+  it("brings the needle down for the round button and for a song in the list", async () => {
+    setReducedMotion(true);
+    await render();
+    await act(async () => cue().click());
+    await sleep(400);
+    expect(window.scrollY).toBe(800);
+    expect(currentRow()).toContain("曲aaa");
+    await scrollTo(0);
+    await act(async () => rows()[2].click());
+    await sleep(400);
+    expect(currentRow()).toContain("曲bbb");
+    expect(player.loadUri).toHaveBeenLastCalledWith("spotify:track:bbb");
+  });
+
+  it("follows when play is pressed inside the Spotify player", async () => {
+    setReducedMotion(true);
+    await render();
+    await sleep(3000);
+    await report(false);
+    await sleep(400);
+    expect(section().className).not.toContain("is-parked");
+    expect(currentRow()).toContain("曲aaa");
+    expect(player.pause).not.toHaveBeenCalled();
+  });
+
   it("goes to the next song on request, but not past the last", async () => {
     setReducedMotion(true);
     await render();
-    await sleep(400);
+    await land();
     await report(false);
-    expect(next().textContent).toBe("次へ");
     await act(async () => next().click());
     await sleep(400);
     expect(currentRow()).toContain("曲ccc");
@@ -143,7 +220,7 @@ describe("TurntableHome", () => {
   it("goes on by itself at the end of a song, and stops after the last", async () => {
     setReducedMotion(true);
     await render();
-    await sleep(400);
+    await land();
     await playOut();
     expect(currentRow()).toContain("曲ccc");
     expect(player.loadUri).toHaveBeenLastCalledWith("spotify:track:ccc");
@@ -164,7 +241,7 @@ describe("TurntableHome", () => {
   it("moves one song only when the old one ends just as the next is asked for", async () => {
     setReducedMotion(true);
     await render();
-    await sleep(400);
+    await land();
     await report(false, 29000);
     await act(async () => next().click());
     await report(true, 30000);
@@ -176,7 +253,7 @@ describe("TurntableHome", () => {
   it("stops when the needle is lifted, and plays again on another track", async () => {
     setReducedMotion(true);
     await render();
-    await sleep(400);
+    await land();
     await report(false);
     expect(section().className).toContain("is-playing");
     expect(container.querySelector("[role=status]")?.textContent).toBe("1 曲aaa を再生中");
@@ -197,6 +274,7 @@ describe("TurntableHome", () => {
   it("does not load the songs that are only passed over", async () => {
     setReducedMotion(true);
     await render();
+    await scrollTo(800);
     await sleep(100);
     await act(async () => next().click());
     await sleep(100);
@@ -210,6 +288,7 @@ describe("TurntableHome", () => {
     setReducedMotion(true);
     setActivated(false);
     await render();
+    await scrollTo(800);
     await sleep(1600);
     expect(section().className).toContain("is-waiting");
     expect(player.resume).toHaveBeenCalledTimes(1);
@@ -226,6 +305,7 @@ describe("TurntableHome", () => {
   it("points at the Spotify player when even a tap does not start it", async () => {
     setReducedMotion(true);
     await render();
+    await scrollTo(800);
     await sleep(5400);
     await act(async () => void document.body.dispatchEvent(new Event("pointerup", { bubbles: true })));
     await sleep(5100);
@@ -235,48 +315,11 @@ describe("TurntableHome", () => {
   it("lifts the needle when the song is paused inside the Spotify player", async () => {
     setReducedMotion(true);
     await render();
-    await sleep(400);
+    await land();
     await report(false);
     await sleep(3000);
     await report(true);
     expect(cue().getAttribute("aria-label")).toBe("針を落として再生");
     expect(currentRow()).toContain("曲aaa");
-  });
-
-  it("stamps the verdict and lets the song play on, whatever it is", async () => {
-    setReducedMotion(true);
-    await render();
-    await sleep(400);
-    await report(false);
-    for (const [v, label] of [["like", "好き"], ["dislike", "好きではない"]] as const) {
-      await act(async () => verdict(v).click());
-      expect(answerDaily).toHaveBeenLastCalledWith(1, v);
-      expect(verdict(v).getAttribute("aria-pressed")).toBe("true");
-      expect(rows()[0].querySelector(".mark")?.textContent).toBe(label);
-      await sleep(3000);
-      expect(currentRow()).toContain("曲aaa");
-    }
-    expect(player.pause).not.toHaveBeenCalled();
-    expect(player.resume).toHaveBeenCalledTimes(1);
-  });
-
-  it("says so once every song is rated", async () => {
-    setReducedMotion(true);
-    await render();
-    for (const row of rows()) {
-      expect(container.querySelector("h1")?.textContent).toBe("今日の盤に、針を落とす。");
-      await act(async () => row.click());
-      await act(async () => verdict("neutral").click());
-    }
-    expect(container.querySelector("h1")?.textContent).toBe("今日の盤は、聴き終わり。");
-  });
-
-  it("takes the stamp back when saving fails", async () => {
-    setReducedMotion(true);
-    answerDaily.mockRejectedValueOnce(new Error("offline"));
-    await render();
-    await act(async () => verdict("like").click());
-    expect(rows()[0].querySelector(".mark")).toBeNull();
-    expect(container.querySelector("[role=alert]")?.textContent).toBe("サーバーに接続できませんでした。");
   });
 });

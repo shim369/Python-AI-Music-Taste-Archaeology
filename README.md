@@ -10,7 +10,7 @@ The user interface is in Japanese.
 
 - **Collect:** import saved, top and recently played tracks from Spotify, search Spotify or add tracks manually.
 - **Rate:** listen to tracks while adding a verdict, an optional 1–5 star rating, subjective tags and comments.
-- **Listen:** the home screen has one record a day with six automatically chosen tracks. Put the needle down to play them and rate each with one tap while listening.
+- **Listen:** the home screen has one record a day with six automatically chosen tracks. Put the needle down to play them from the top.
 - **Explore:** browse a monthly jukebox of your listening preferences.
 - **Analyze:** see which tags go with the songs you like, and which artists you like most songs by.
 - **Hypothesize and pick:** Gemini words hypotheses about your taste from your own tags and rating totals, and the app calculates whether they hold. Unrated tracks that fit are picked automatically with the reason shown, and suggested genres lead to new music on Spotify.
@@ -19,7 +19,7 @@ The user interface is in Japanese.
 
 ### Spotify playback and playlists
 
-Playback uses Spotify's embedded player. Opening the home screen lowers the needle and plays the song at the top of the list; the next one follows when it ends or when you press "次へ" (next).
+Playback uses Spotify's embedded player. On the home screen, scrolling puts the needle on the record and plays the song at the top of the list; the next one follows when it ends or when you press the next button.
 Browsers allow sound only after a click, tap or key press on the page (scrolling does not count). Until then the needle stops just above the record and a play button appears on it; one click anywhere lowers the needle and starts the music. In desktop Chrome, setting Sound to Allow in the site settings makes this click unnecessary. Safari and similar browsers may need a press on the embedded player's own button.
 Whether full tracks or previews are available depends on factors such as your Spotify login in the browser.
 Tracks without a Spotify ID cannot be played.
