@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import gsap from "gsap";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,15 +18,14 @@ vi.mock("@/lib/api", async (original) => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
-const track = (no: string, id: number, name: string, label: string): Track => ({
+const track = (no: number, name: string, label: string): Track => ({
   no,
-  side: no[0] as "A" | "B",
   uri: `spotify:track:${name}`,
   label,
   answered: false,
-  track: { id, title: `曲${name}`, artists: ["歌手"], verdict: "unrated" } as unknown as TrackSummary,
+  track: { id: no, title: `曲${name}`, artists: ["歌手"], verdict: "unrated" } as unknown as TrackSummary,
 });
-const tracks = [track("A1", 1, "aaa", "#夜に聴く"), track("A2", 2, "ccc", "評価待ち"), track("B1", 3, "bbb", "もう一度")];
+const tracks = [track(1, "aaa", "#夜に聴く"), track(2, "ccc", "評価待ち"), track(3, "bbb", "もう一度")];
 
 let update: (e: PlaybackUpdate) => void;
 const player = {
@@ -85,41 +85,101 @@ const currentRow = () => container.querySelector("[aria-current]")?.textContent 
 const cue = () => container.querySelector<HTMLButtonElement>("button.cue")!;
 const section = () => container.querySelector("section") as HTMLElement;
 
+const next = () => container.querySelector<HTMLButtonElement>("button.next")!;
+// The song under the needle plays to its last second and stops.
+async function playOut() {
+  await report(false);
+  await report(false, 29000);
+  await report(true, 30000);
+  await sleep(400);
+}
+
 describe("TurntableHome", () => {
-  it("lists both sides without any words on how to use it", async () => {
+  it("lists the songs once, on one side, without any words on how to use it", async () => {
+    setReducedMotion(true);
+    await render();
+    expect([...rows()].map((r) => r.textContent)).toEqual(["1曲aaa 歌手#夜に聴く", "2曲ccc 歌手評価待ち", "3曲bbb 歌手もう一度"]);
+    expect(container.textContent).not.toMatch(/SIDE|好き率|%|pt/);
+    expect(container.textContent).not.toMatch(/スクロール|再生位置/);
+  });
+
+  it("starts by itself with the song at the top, also when that one is rated", async () => {
+    setReducedMotion(true);
+    await render([{ ...tracks[0], answered: true, track: { ...tracks[0].track, verdict: "like" } }, tracks[1], tracks[2]]);
+    await sleep(400);
+    expect(currentRow()).toContain("曲aaa");
+    expect(player.loadUri).not.toHaveBeenCalled(); // the player was created with it
+    expect(player.resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("brings the arm over first, then plays", async () => {
     setReducedMotion(false);
     await render();
-
-    expect([...container.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["SIDE A", "SIDE B"]);
-    expect([...rows()].map((r) => r.textContent)).toEqual(["A1曲aaa 歌手#夜に聴く", "A2曲ccc 歌手評価待ち", "B1曲bbb 歌手もう一度"]);
-    expect(container.textContent).not.toMatch(/好き率|%|pt/);
-    expect(container.textContent).not.toMatch(/スクロール|再生位置|次の曲目/);
-    expect(section().className).toContain("is-parked");
-    expect(section().style.height).toBe("500vh");
-    expect(cue().getAttribute("aria-label")).toBe("針を落として再生");
-  });
-
-  it("stays silent until the needle is put on a track, with reduced motion too", async () => {
-    setReducedMotion(true);
-    await render();
-    await sleep(5000);
-    expect(container.querySelector("[aria-current]")).toBeNull();
+    await sleep(1000);
+    expect(rows()[0].hasAttribute("aria-current")).toBe(false);
     expect(player.resume).not.toHaveBeenCalled();
-    expect(section().style.height).toBe("");
+    // gsap keeps its own clock, so the test takes the arm to the end of its way.
+    await act(async () => gsap.globalTimeline.getChildren().forEach((move) => (move as gsap.core.Tween).progress(1)));
+    await sleep(400);
+    expect(player.resume).toHaveBeenCalledTimes(1);
+    expect(currentRow()).toContain("曲aaa");
   });
 
-  it("plays the song of the track the needle lands on, and stops when it is lifted", async () => {
+  it("goes to the next song on request, but not past the last", async () => {
     setReducedMotion(true);
     await render();
-
-    await act(async () => rows()[2].click());
     await sleep(400);
-    expect(rows()[2].getAttribute("aria-current")).toBe("true");
-    expect(player.loadUri).toHaveBeenLastCalledWith("spotify:track:bbb");
-    expect(player.resume).toHaveBeenCalledTimes(1);
+    await report(false);
+    expect(next().textContent).toBe("次へ");
+    await act(async () => next().click());
+    await sleep(400);
+    expect(currentRow()).toContain("曲ccc");
+    expect(player.loadUri).toHaveBeenLastCalledWith("spotify:track:ccc");
+    await act(async () => next().click());
+    expect(currentRow()).toContain("曲bbb");
+    expect(next().disabled).toBe(true);
+  });
+
+  it("goes on by itself at the end of a song, and stops after the last", async () => {
+    setReducedMotion(true);
+    await render();
+    await sleep(400);
+    await playOut();
+    expect(currentRow()).toContain("曲ccc");
+    expect(player.loadUri).toHaveBeenLastCalledWith("spotify:track:ccc");
+    await playOut();
+    expect(currentRow()).toContain("曲bbb");
+    expect(player.resume).toHaveBeenCalledTimes(3);
+    await playOut();
+    expect(currentRow()).toContain("曲bbb");
+    expect(player.resume).toHaveBeenCalledTimes(3);
+
+    // Asked again, the last song starts over.
+    await act(async () => cue().click());
+    await sleep(400);
+    expect(player.loadUri).toHaveBeenCalledTimes(3);
+    expect(player.resume).toHaveBeenCalledTimes(4);
+  });
+
+  it("moves one song only when the old one ends just as the next is asked for", async () => {
+    setReducedMotion(true);
+    await render();
+    await sleep(400);
+    await report(false, 29000);
+    await act(async () => next().click());
+    await report(true, 30000);
+    await sleep(400);
+    expect(currentRow()).toContain("曲ccc");
+    expect(player.resume).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops when the needle is lifted, and plays again on another track", async () => {
+    setReducedMotion(true);
+    await render();
+    await sleep(400);
     await report(false);
     expect(section().className).toContain("is-playing");
-    expect(container.querySelector("[role=status]")?.textContent).toBe("B1 曲bbb を再生中");
+    expect(container.querySelector("[role=status]")?.textContent).toBe("1 曲aaa を再生中");
 
     await act(async () => cue().click());
     expect(player.pause).toHaveBeenCalledTimes(1);
@@ -128,21 +188,19 @@ describe("TurntableHome", () => {
     await sleep(5000);
     expect(player.resume).toHaveBeenCalledTimes(1); // stays up until asked
 
-    // Another track is a new landing, so it plays again.
-    await act(async () => rows()[1].click());
+    await act(async () => rows()[2].click());
     await sleep(400);
-    expect(player.loadUri).toHaveBeenLastCalledWith("spotify:track:ccc");
+    expect(player.loadUri).toHaveBeenLastCalledWith("spotify:track:bbb");
     expect(player.resume).toHaveBeenCalledTimes(2);
   });
 
-  it("skips the songs in between when the needle only passes over them", async () => {
+  it("does not load the songs that are only passed over", async () => {
     setReducedMotion(true);
     await render();
-    await act(async () => rows()[0].click());
     await sleep(100);
-    await act(async () => rows()[1].click());
+    await act(async () => next().click());
     await sleep(100);
-    await act(async () => rows()[2].click());
+    await act(async () => next().click());
     await sleep(400);
     expect(player.resume).toHaveBeenCalledTimes(1);
     expect(player.loadUri).not.toHaveBeenCalledWith("spotify:track:ccc");
@@ -152,7 +210,6 @@ describe("TurntableHome", () => {
     setReducedMotion(true);
     setActivated(false);
     await render();
-    await act(async () => rows()[0].click());
     await sleep(1600);
     expect(section().className).toContain("is-waiting");
     expect(player.resume).toHaveBeenCalledTimes(1);
@@ -169,7 +226,6 @@ describe("TurntableHome", () => {
   it("points at the Spotify player when even a tap does not start it", async () => {
     setReducedMotion(true);
     await render();
-    await act(async () => rows()[0].click());
     await sleep(5400);
     await act(async () => void document.body.dispatchEvent(new Event("pointerup", { bubbles: true })));
     await sleep(5100);
@@ -179,86 +235,48 @@ describe("TurntableHome", () => {
   it("lifts the needle when the song is paused inside the Spotify player", async () => {
     setReducedMotion(true);
     await render();
-    await act(async () => rows()[0].click());
     await sleep(400);
     await report(false);
     await sleep(3000);
     await report(true);
     expect(cue().getAttribute("aria-label")).toBe("針を落として再生");
-    expect(rows()[0].getAttribute("aria-current")).toBe("true");
-  });
-
-  it("rates the song under the needle with one tap and stamps it", async () => {
-    setReducedMotion(true);
-    await render();
-    expect(verdict("like").disabled).toBe(true); // no song under the needle yet
-    await act(async () => rows()[0].click());
-    await sleep(400);
-    await report(false);
-
-    await act(async () => verdict("like").click());
-    expect(answerDaily).toHaveBeenCalledWith(1, "like");
-    expect(verdict("like").getAttribute("aria-pressed")).toBe("true");
-    expect(rows()[0].querySelector(".mark")?.textContent).toBe("好き");
-    // A liked song plays on, then the next one follows by itself.
-    await sleep(3000);
     expect(currentRow()).toContain("曲aaa");
-    expect(player.pause).not.toHaveBeenCalled();
-    await report(false, 29000);
-    await report(true, 0);
-    await sleep(400);
-    expect(currentRow()).toContain("曲ccc");
-    expect(player.loadUri).toHaveBeenLastCalledWith("spotify:track:ccc");
   });
 
-  it("moves on to the next waiting song after any other verdict, and ends with the last", async () => {
-    setReducedMotion(true);
-    await render([{ ...tracks[0], answered: true, track: { ...tracks[0].track, verdict: "like" } }, tracks[1], tracks[2]]);
-    await act(async () => cue().click()); // starts with the first song that waits
-    await sleep(400);
-    await report(false);
-    expect(currentRow()).toContain("曲ccc");
-
-    await act(async () => verdict("neutral").click());
-    await sleep(1300);
-    expect(currentRow()).toContain("曲bbb");
-    await report(false);
-    await act(async () => verdict("dislike").click());
-    expect(container.querySelector("h1")?.textContent).toBe("今日の盤は、聴き終わり。");
-    await sleep(1300);
-    expect(player.pause).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not play the record in circles when nobody rates", async () => {
+  it("stamps the verdict and lets the song play on, whatever it is", async () => {
     setReducedMotion(true);
     await render();
-    await act(async () => rows()[2].click());
     await sleep(400);
-    await report(false, 29000);
-    await report(true, 30000);
-    await sleep(400);
-    expect(currentRow()).toContain("曲bbb");
+    await report(false);
+    for (const [v, label] of [["like", "好き"], ["dislike", "好きではない"]] as const) {
+      await act(async () => verdict(v).click());
+      expect(answerDaily).toHaveBeenLastCalledWith(1, v);
+      expect(verdict(v).getAttribute("aria-pressed")).toBe("true");
+      expect(rows()[0].querySelector(".mark")?.textContent).toBe(label);
+      await sleep(3000);
+      expect(currentRow()).toContain("曲aaa");
+    }
+    expect(player.pause).not.toHaveBeenCalled();
     expect(player.resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so once every song is rated", async () => {
+    setReducedMotion(true);
+    await render();
+    for (const row of rows()) {
+      expect(container.querySelector("h1")?.textContent).toBe("今日の盤に、針を落とす。");
+      await act(async () => row.click());
+      await act(async () => verdict("neutral").click());
+    }
+    expect(container.querySelector("h1")?.textContent).toBe("今日の盤は、聴き終わり。");
   });
 
   it("takes the stamp back when saving fails", async () => {
     setReducedMotion(true);
     answerDaily.mockRejectedValueOnce(new Error("offline"));
     await render();
-    await act(async () => rows()[0].click());
     await act(async () => verdict("like").click());
     expect(rows()[0].querySelector(".mark")).toBeNull();
     expect(container.querySelector("[role=alert]")?.textContent).toBe("サーバーに接続できませんでした。");
-  });
-
-  it("goes to the next song on request, but not past the last", async () => {
-    setReducedMotion(true);
-    await render();
-    const skip = container.querySelector<HTMLButtonElement>("button.skip")!;
-    expect(skip.disabled).toBe(true);
-    await act(async () => rows()[1].click());
-    await act(async () => skip.click());
-    expect(currentRow()).toContain("曲bbb");
-    expect(skip.disabled).toBe(true);
   });
 });

@@ -1,10 +1,9 @@
-// Draws the record's faces on a canvas: grooves with a visible gap between the tracks, and
+// Draws the record's face on a canvas: grooves with a visible gap between the tracks, and
 // a printed paper label. No image files.
 
 import * as THREE from "three";
 
 import { DISC_RADIUS, grooveRadius } from "./geometry";
-import type { Side } from "./deck";
 
 const SIZE = 2048;
 export const LABEL_RADIUS = DISC_RADIUS * 0.335;
@@ -40,7 +39,7 @@ function textOnArc(ctx: CanvasRenderingContext2D, text: string, radius: number, 
   });
 }
 
-export function faceTexture(side: Side, tracks: number, color: string, caption: string): THREE.CanvasTexture {
+export function faceTexture(tracks: number, color: string, caption: string): THREE.CanvasTexture {
   const ctx = canvas(SIZE);
   ctx.translate(SIZE / 2, SIZE / 2);
   circle(ctx, SIZE / 2);
@@ -50,7 +49,7 @@ export function faceTexture(side: Side, tracks: number, color: string, caption: 
   // Grooves: fine rings of slightly different greys, louder and quieter passages.
   const outer = px(grooveRadius(0));
   const inner = px(grooveRadius(1));
-  let seed = side === "A" ? 7 : 19;
+  let seed = 7;
   const noise = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let r = inner; r < outer; r += 2.6) {
     const passage = 0.5 + 0.5 * Math.sin(r * 0.045 + Math.sin(r * 0.013) * 3);
@@ -88,13 +87,11 @@ export function faceTexture(side: Side, tracks: number, color: string, caption: 
   ctx.textBaseline = "alphabetic";
   ctx.font = `700 24px ${SANS}`;
   textOnArc(ctx, "MUSIC TASTE ARCHAEOLOGY", label * 0.83, 7);
-  ctx.font = `700 118px ${SERIF}`;
   ctx.textBaseline = "middle";
-  ctx.fillText(side, -label * 0.62, 4);
-  ctx.font = `700 30px ${SANS}`;
-  ctx.fillText("33⅓", label * 0.64, -14);
+  ctx.font = `700 34px ${SANS}`;
+  ctx.fillText("33⅓", -label * 0.66, 0);
   ctx.font = `400 22px ${SANS}`;
-  ctx.fillText("STEREO", label * 0.64, 22);
+  ctx.fillText("STEREO", label * 0.66, 0);
   ctx.font = `700 40px ${SERIF}`;
   ctx.fillText(caption, 0, label * 0.62);
   circle(ctx, px(0.07));

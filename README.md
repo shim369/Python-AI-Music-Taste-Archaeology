@@ -19,7 +19,7 @@ The user interface is in Japanese.
 
 ### Spotify playback and playlists
 
-Playback uses Spotify's embedded player. On the home screen it starts by itself when the needle lands and goes on to the next track at the end of each.
+Playback uses Spotify's embedded player. Opening the home screen lowers the needle and plays the song at the top of the list; the next one follows when it ends or when you press "次へ" (next).
 Browsers allow sound only after a click, tap or key press on the page (scrolling does not count). Until then the needle stops just above the record and a play button appears on it; one click anywhere lowers the needle and starts the music. In desktop Chrome, setting Sound to Allow in the site settings makes this click unnecessary. Safari and similar browsers may need a press on the embedded player's own button.
 Whether full tracks or previews are available depends on factors such as your Spotify login in the browser.
 Tracks without a Spotify ID cannot be played.

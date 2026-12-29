@@ -32,7 +32,7 @@ export function grooveRadius(groove: number): number {
   return GROOVE_OUTER + (GROOVE_INNER - GROOVE_OUTER) * groove;
 }
 
-// The track (0-based, within one side of `count` tracks) whose grooves lie at a radius.
+// The track (0-based, on a record of `count` tracks) whose grooves lie at a radius.
 // The rim counts as the first track and the label as the last one.
 export function bandAt(radius: number, count: number): number {
   const groove = (radius - GROOVE_OUTER) / (GROOVE_INNER - GROOVE_OUTER);
