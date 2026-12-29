@@ -10,7 +10,7 @@ const LINKS = [
   { href: "/", label: "Home" },
   { href: "/months", label: "Jukebox" },
   { href: "/queue", label: "評価" },
-  { href: "/hypotheses", label: "仮説と選曲" },
+  { href: "/listen", label: "次に聴く曲" },
   { href: "/library", label: "Library" },
   { href: "/tags", label: "Tags" },
   { href: "/analysis", label: "Analysis" },

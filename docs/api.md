@@ -42,7 +42,7 @@ MUSIC_TASTE_COOKIE_SECURE=false uv run uvicorn music_taste.api.main:app --reload
 
 日付は `MUSIC_TASTE_TIMEZONE`（既定は Asia/Tokyo）で変わります。曲は Spotify で鳴らせるものから、次の順に選びます。
 
-1. 仮説やタグの傾向に合う評価待ちの曲（`/api/picks` と同じ計算）
+1. 仮説やタグの傾向に合う評価待ちの曲（`services/hypothesis/picks.py`）
 2. 「好き」な曲があるアーティストの、評価待ちの曲
 3. そのほかの評価待ちの曲
 4. 前に「好き」と評価した曲（評価が古い順。評価待ちがなくなったとき）
@@ -59,17 +59,35 @@ MUSIC_TASTE_COOKIE_SECURE=false uv run uvicorn music_taste.api.main:app --reload
 
 月は `MUSIC_TASTE_TIMEZONE`（既定は Asia/Tokyo）の暦月です。各曲は「最初に評価した月」に、そのとき付けた評価で数えます。あとで評価を変えても、過去の月の集計は変わりません。
 
-## 仮説と選曲
+## 次に聴く曲
+
+| メソッド | パス | 内容 |
+|---|---|---|
+| GET | `/api/next?station=&seen=` | 次に聴く曲を最大8曲。`seen`（くり返し可）は画面に出した曲の Spotify ID で、続きを取るときに渡す。`{"songs", "stations", "spotify", "gemini"}`。`track_id` が null の曲はまだライブラリにない |
+| PUT | `/api/next/{spotify_id}` | 曲を評価する `{"verdict": "like" / "dislike" / null}`。ライブラリにない曲は追加してから評価する。null は評価の取り消し |
+
+評価やタグが0件でも、Spotify の曲がライブラリに1曲あれば曲が出ます。`spotify` が `ok` のときは、1ページのうち最大6曲がライブラリにない曲です。Spotify はこのアプリにおすすめや関連アーティストを返さないので、次のアーティスト名で検索して探します。
+
+1. 「好き」な曲のアーティスト
+2. 知っている曲に参加しているアーティスト
+3. ライブラリにあって、まだ評価していないアーティスト
+
+「好きではない」だけが付いたアーティストは探しません。残りは評価待ちの曲で埋め、今日の盤の曲は最後に回します。Spotify につないでいないとき（`disconnected`）と検索に失敗したとき（`unavailable`）は、評価待ちの曲だけになります。評価待ちもなくなったら、前に聴いた曲が戻ります。
+
+`stations` は曲をしぼるチャンネルで、Gemini の仮説と、「好き」な曲に付けたタグから作ります。
+
+選曲に AI は使いません。Spotify の規約（[Developer Policy](https://developer.spotify.com/policy) III.13・III.14）に合わせ、アーティストやジャンルごとの集計や点数も作りません。出発点はいつも自分が評価かタグを付けた曲で、そのアーティスト名を検索に使うだけです。
+
+## 仮説（Gemini）
 
 | メソッド | パス | 内容 |
 |---|---|---|
 | GET | `/api/hypotheses` | 仮説の一覧。判定はいまの評価から毎回計算する。`preview.built.payload` は次に Gemini へ送る内容そのもの、`preview.needed` は仮説を立てるまでに足りない曲数 |
 | POST | `/api/hypotheses/generate` | Gemini に仮説を立てさせて保存する。`{"created", "known", "dropped"}`（新しい仮説・すでにある主張・知らないタグを使った答え） |
 | DELETE | `/api/hypotheses/{id}` | 仮説を外す。同じ主張はもう出ない（204） |
-| GET | `/api/picks` | 評価待ちの曲から最大10曲。`reason` は選んだ理由、`basis` は `supported`（判定が当たりの仮説）か `testing`（まだ判定できない仮説を確かめる曲） |
 
 Gemini のエラーは `gemini_not_configured`（503）、`gemini_rejected`（502、キーかモデル名）、`gemini_rate_limited`（429）、`gemini_unavailable`・`gemini_bad_response`（502）、評価が足りないときは `not_enough_ratings`（409）です。
-Gemini に送れるのは `services/gemini/payload.py` の許可リストにある項目だけです（[設計 §2.4](phase1-design.md)）。選曲は AI を使わず、`services/hypothesis/picks.py` で計算します。
+Gemini に送れるのは `services/gemini/payload.py` の許可リストにある項目だけです（[設計 §2.4](phase1-design.md)）。選曲に AI は使いません。
 
 ## Spotify
 

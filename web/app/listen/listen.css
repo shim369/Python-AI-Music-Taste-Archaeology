@@ -1,0 +1,394 @@
+/* One sleeve, its record behind it, and the crate of what comes after. */
+.listen {
+  --sleeve: clamp(220px, min(38vw, 100svh - 420px), 440px);
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 32px 0 48px;
+  overflow-x: clip;
+}
+
+/* In the same place as the title of the other pages (.page). */
+.listen-title {
+  padding: 0 clamp(20px, 4vw, 48px) 8px;
+}
+
+/* Dial --------------------------------------------------------------------- */
+
+.dial {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0 clamp(20px, 4vw, 48px);
+}
+
+.dial button {
+  position: relative;
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--sub);
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dial button::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 6px;
+  height: 3px;
+  background: var(--red);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.dial button:hover {
+  color: var(--ink);
+}
+
+.dial button[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.dial button[aria-pressed="true"]::after {
+  transform: scaleX(1);
+}
+
+.dial .add {
+  min-width: 44px;
+  font-family: var(--serif);
+  font-size: 22px;
+}
+
+.ask {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  max-width: 620px;
+  margin: 12px clamp(20px, 4vw, 48px);
+  padding: 18px 20px;
+  border-left: 3px solid var(--red);
+  background: var(--panel);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.ask p {
+  margin: 0;
+}
+
+.ask details {
+  max-width: 100%;
+  color: var(--sub);
+  font-size: 13px;
+}
+
+.ask summary {
+  cursor: pointer;
+}
+
+.ask pre {
+  max-height: 240px;
+  overflow: auto;
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+
+/* Booth -------------------------------------------------------------------- */
+
+.booth {
+  display: grid;
+  grid-template-columns: calc(var(--sleeve) * 1.34) minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 64px);
+  align-items: center;
+  padding: clamp(16px, 4svh, 44px) clamp(20px, 4vw, 48px);
+}
+
+.sleeve {
+  position: relative;
+  width: var(--sleeve);
+  aspect-ratio: 1;
+  animation: arrive 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* The artwork stays as Spotify delivers it: whole, and with nothing on top. */
+.sleeve img,
+.sleeve .blank {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--panel);
+  box-shadow: 0 24px 50px rgb(29 27 25 / 24%);
+}
+
+.disc {
+  position: absolute;
+  inset: 2%;
+  transform: translateX(4%);
+  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.is-playing .disc {
+  transform: translateX(34%);
+}
+
+.disc i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--paper) 0 1.6%, var(--red) 1.8% 17%, transparent 17.4%),
+    conic-gradient(from 20deg, transparent 0 8%, rgb(255 255 255 / 16%) 12%, transparent 17% 50%, transparent 58%, rgb(255 255 255 / 16%) 62%, transparent 67%),
+    repeating-radial-gradient(circle, #1d1b19 0 2px, #2b2825 3px 4px);
+}
+
+.is-playing .disc i {
+  animation: turn 1.8s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateX(60px);
+  }
+}
+
+.about {
+  min-width: 0;
+}
+
+.why {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 20px;
+  margin: 0 0 12px;
+  color: var(--sub);
+  font-size: 13px;
+}
+
+.why b {
+  padding: 2px 7px;
+  background: var(--red);
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+
+.about h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(28px, 3.6vw, 52px);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.about h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.about h2 a:hover {
+  color: var(--red);
+}
+
+.about .by {
+  margin: 10px 0 0;
+  color: var(--sub);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 28px 0 18px;
+}
+
+.controls .next,
+.mark {
+  width: 52px;
+  height: 52px;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.mark.keep {
+  margin-left: auto;
+}
+
+.mark svg {
+  width: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.25s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+
+.mark:not(:disabled):hover {
+  color: var(--red);
+}
+
+.mark[aria-pressed="true"] {
+  color: var(--red);
+}
+
+.mark[aria-pressed="true"] svg {
+  transform: scale(1.15);
+}
+
+.keep[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.booth .credit {
+  margin: 8px 0 0;
+  color: var(--mid);
+  font-size: 11px;
+  text-align: right;
+}
+
+.connect {
+  display: inline-block;
+  margin-top: 14px;
+  font-size: 13px;
+}
+
+/* Crate -------------------------------------------------------------------- */
+
+.crate {
+  position: relative;
+  display: flex;
+  gap: 18px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  margin: 0;
+  padding: 10px clamp(20px, 4vw, 48px) 14px;
+  list-style: none;
+}
+
+.crate li {
+  flex: none;
+  width: 116px;
+}
+
+.crate button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 0 0 8px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.crate button:hover {
+  transform: translateY(-6px);
+}
+
+.crate button[aria-current] {
+  border-color: var(--red);
+}
+
+.crate img,
+.crate .blank {
+  display: block;
+  width: 116px;
+  height: 116px;
+  margin-bottom: 6px;
+  object-fit: contain;
+  background: var(--panel);
+}
+
+.crate .dislike {
+  opacity: 0.4;
+}
+
+.crate .name,
+.crate .artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.crate .artist {
+  color: var(--mid);
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .listen {
+    --sleeve: min(60vw, 34svh);
+  }
+
+  .booth {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding-top: 12px;
+  }
+
+  .about h2 {
+    -webkit-line-clamp: 2;
+    font-size: 26px;
+  }
+
+  .why {
+    margin-bottom: 6px;
+  }
+
+  .controls {
+    margin: 16px 0 14px;
+  }
+
+  .crate {
+    gap: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sleeve,
+  .is-playing .disc i {
+    animation: none;
+  }
+
+  .disc,
+  .dial button::after,
+  .crate button,
+  .mark svg {
+    transition: none;
+  }
+}

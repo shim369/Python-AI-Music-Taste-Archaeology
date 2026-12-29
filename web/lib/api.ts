@@ -235,20 +235,6 @@ export interface HypothesesState {
   hypotheses: Hypothesis[];
 }
 
-export interface Pick {
-  track: TrackSummary;
-  hypothesis: string;
-  basis: "supported" | "testing";
-  match: "tag" | "artist";
-  reason: string;
-}
-
-export interface PicksReport {
-  picks: Pick[];
-  from_hypotheses: boolean;
-  notes: string[];
-}
-
 export interface DailySong {
   track: TrackSummary;
   label: string; // why the app chose it
@@ -258,6 +244,30 @@ export interface DailySong {
 export interface DailyRecord {
   day: string; // YYYY-MM-DD
   songs: DailySong[];
+}
+
+export interface NextSong {
+  spotify_id: string;
+  spotify_url: string;
+  title: string;
+  artists: string[];
+  image_url: string | null;
+  track_id: number | null; // null: not in the library yet
+  verdict: Verdict;
+  reason: string | null;
+}
+
+export interface Station {
+  id: string;
+  label: string;
+  hypothesis: string | null;
+}
+
+export interface NextPage {
+  songs: NextSong[];
+  stations: Station[];
+  spotify: "ok" | "disconnected" | "unavailable";
+  gemini: boolean;
 }
 
 export class UnauthorizedError extends Error {}
@@ -337,8 +347,8 @@ export const api = {
 
   hypotheses: () => request<HypothesesState>("/api/hypotheses"),
   generateHypotheses: () => request<{ created: number; known: number; dropped: number }>("/api/hypotheses/generate", { method: "POST" }),
-  dismissHypothesis: (id: number) => request<void>(`/api/hypotheses/${id}`, { method: "DELETE" }),
-  picks: () => request<PicksReport>("/api/picks"),
+  next: (station: string | null, seen: string[]) => request<NextPage>(`/api/next${query({ station: station ?? undefined, seen: seen.slice(-300) })}`),
+  answerNext: (spotifyId: string, verdict: "like" | "dislike" | null) => request<NextSong>(`/api/next/${spotifyId}`, json("PUT", { verdict })),
 
   spotifyStatus: () => request<SpotifyStatus>("/api/spotify/status"),
   spotifyLogin: () => request<{ authorize_url: string }>("/api/spotify/login", { method: "POST" }),
