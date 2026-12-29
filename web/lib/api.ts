@@ -206,6 +206,49 @@ export interface TasteReport {
   monthly: MonthlyTaste[];
 }
 
+export type CheckVerdict = "supported" | "not_supported" | "inconclusive" | "not_evaluable";
+
+export interface Judgement {
+  verdict: CheckVerdict;
+  comparison: Comparison | null;
+  value_with: number | null;
+  value_without: number | null;
+}
+
+export interface Hypothesis {
+  id: number;
+  title: string;
+  description: string;
+  uncertainty: string | null;
+  created_at: string;
+  tags: string[];
+  metric: "like_rate" | "mean_score";
+  direction: "higher" | "lower";
+  genres: string[];
+  judgement: Judgement;
+}
+
+export interface HypothesesState {
+  gemini_enabled: boolean;
+  // `built.payload` is exactly what the next request sends to Gemini.
+  preview: { needed: number; built: { payload: { tags: unknown[] }; withheld_tags: string[] } };
+  hypotheses: Hypothesis[];
+}
+
+export interface Pick {
+  track: TrackSummary;
+  hypothesis: string;
+  basis: "supported" | "testing";
+  match: "tag" | "artist";
+  reason: string;
+}
+
+export interface PicksReport {
+  picks: Pick[];
+  from_hypotheses: boolean;
+  notes: string[];
+}
+
 export class UnauthorizedError extends Error {}
 
 export class ApiError extends Error {
@@ -270,6 +313,11 @@ export const api = {
     request<TagSummary>(`/api/tags/${id}`, json("PUT", { name, description })),
   mergeTag: (id: number, targetId: number) => request<TagSummary>(`/api/tags/${id}/merge`, json("POST", { target_id: targetId })),
   deleteTag: (id: number) => request<void>(`/api/tags/${id}`, { method: "DELETE" }),
+
+  hypotheses: () => request<HypothesesState>("/api/hypotheses"),
+  generateHypotheses: () => request<{ created: number; known: number; dropped: number }>("/api/hypotheses/generate", { method: "POST" }),
+  dismissHypothesis: (id: number) => request<void>(`/api/hypotheses/${id}`, { method: "DELETE" }),
+  picks: () => request<PicksReport>("/api/picks"),
 
   spotifyStatus: () => request<SpotifyStatus>("/api/spotify/status"),
   spotifyLogin: () => request<{ authorize_url: string }>("/api/spotify/login", { method: "POST" }),

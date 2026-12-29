@@ -43,6 +43,18 @@ MUSIC_TASTE_COOKIE_SECURE=false uv run uvicorn music_taste.api.main:app --reload
 
 月は `MUSIC_TASTE_TIMEZONE`（既定は Asia/Tokyo）の暦月です。各曲は「最初に評価した月」に、そのとき付けた評価で数えます。あとで評価を変えても、過去の月の集計は変わりません。
 
+## 仮説と選曲
+
+| メソッド | パス | 内容 |
+|---|---|---|
+| GET | `/api/hypotheses` | 仮説の一覧。判定はいまの評価から毎回計算する。`preview.built.payload` は次に Gemini へ送る内容そのもの、`preview.needed` は仮説を立てるまでに足りない曲数 |
+| POST | `/api/hypotheses/generate` | Gemini に仮説を立てさせて保存する。`{"created", "known", "dropped"}`（新しい仮説・すでにある主張・知らないタグを使った答え） |
+| DELETE | `/api/hypotheses/{id}` | 仮説を外す。同じ主張はもう出ない（204） |
+| GET | `/api/picks` | 評価待ちの曲から最大10曲。`reason` は選んだ理由、`basis` は `supported`（判定が当たりの仮説）か `testing`（まだ判定できない仮説を確かめる曲） |
+
+Gemini のエラーは `gemini_not_configured`（503）、`gemini_rejected`（502、キーかモデル名）、`gemini_rate_limited`（429）、`gemini_unavailable`・`gemini_bad_response`（502）、評価が足りないときは `not_enough_ratings`（409）です。
+Gemini に送れるのは `services/gemini/payload.py` の許可リストにある項目だけです（[設計 §2.4](phase1-design.md)）。選曲は AI を使わず、`services/hypothesis/picks.py` で計算します。
+
 ## Spotify
 
 | メソッド | パス | 内容 |

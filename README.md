@@ -13,6 +13,7 @@ The user interface is in Japanese.
 - **Listen:** play Spotify tracks rated as liked in a shuffled order on the turntable home screen, where the needle drops and the record spins during playback.
 - **Explore:** browse the turntable's findings and a monthly jukebox of your listening preferences.
 - **Analyze:** see like rates and changes by month, tag and artist.
+- **Hypothesize and pick:** Gemini words hypotheses about your taste from your own tags and rating totals, and the app calculates whether they hold. Unrated tracks that fit are picked automatically with the reason shown, and suggested genres lead to new music on Spotify.
 - **Playlists:** create Spotify playlists from selected star ratings, choose their visibility, and browse and play your playlists.
 - **Manage:** filter and edit the library, merge tags, export CSV and disconnect Spotify.
 
@@ -32,7 +33,7 @@ Tracks without a star rating or a Spotify link are excluded when creating a play
 | Frontend | Next.js, React, TypeScript, three.js via react-three-fiber, GSAP |
 | Backend | Python 3.12+, FastAPI, SQLAlchemy, Alembic |
 | Database | SQLite locally; Postgres for hosted deployments |
-| Integrations | Spotify Web API and embedded player |
+| Integrations | Spotify Web API and embedded player, Gemini API (optional) |
 | Hosting | Vercel services for the Next.js frontend and Python API |
 | Tests | pytest, Ruff, mypy, Vitest, TypeScript and Next.js build |
 
