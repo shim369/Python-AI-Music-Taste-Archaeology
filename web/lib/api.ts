@@ -26,19 +26,6 @@ export interface Comparison {
   needed_b?: number;
 }
 
-export interface GroupTendency {
-  key: string;
-  label: string;
-  n_rated: number;
-  n_like?: number;
-  n_neutral?: number;
-  n_dislike?: number;
-  like_rate: RateEstimate;
-  mean_score?: MeanEstimate;
-  sufficient: boolean;
-  needed?: number;
-}
-
 export interface TagRelationship {
   tag_id: number;
   tag_name: string;
@@ -195,7 +182,6 @@ export interface TasteReport {
     counts?: { verdict: Verdict; count: number; share_of_rated: number | null }[];
     mean_score?: MeanEstimate;
   };
-  artists: GroupTendency[];
   tags: TagRelationship[];
   drift: {
     window_size: number;

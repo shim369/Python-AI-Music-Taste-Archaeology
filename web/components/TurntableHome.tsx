@@ -18,7 +18,8 @@ const LANDS_AT = 0.9; // of that way; the rest keeps the needle from lifting at 
 const FOLLOW_S = 0.7; // the arm follows the scroll with a little inertia
 const MOVE_S = 0.7; // from one song to another
 
-const UNSAID = ["評価待ち", "好きなアーティスト"]; // reasons for choosing a song that are not worth a label
+// Reasons for choosing a song that are not worth a label. Records from before Dec 30, 2026 can still carry the second one.
+const UNSAID = ["評価待ち", "好きなアーティスト"];
 
 export default function TurntableHome({ day, tracks }: { day: string; tracks: Track[] }) {
   const section = useRef<HTMLElement>(null);
