@@ -14,7 +14,8 @@ import { loadIframeApi, type SpotifyController } from "./spotifyEmbed";
 
 const SETTLE_MS = 300; // the needle rests this long before its song loads, so moving on quickly skips songs
 const BLOCKED_MS = 1200; // no sound after this long without any click or key: assume the browser blocked it
-const SLOW_MS = 5000; // the same once the page has been clicked; loading may just be slow
+const SLOW_MS = 5000; // the same once the page has been clicked; the song may just be slow to start
+const LOAD_MS = 20000; // a player that is still loading after this long is given up on
 const END_MS = 2500; // a player that stops this close to the end has finished the song
 const FALSE_START_MS = 1500; // a player that stops this soon was stopped by the browser, not by a person
 
@@ -86,10 +87,28 @@ export function useNeedleSound({ uris, record = "", index, down, onStartedElsewh
   now.current.onEnded = onEnded;
   const watchdog = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  // Silence only means that the browser blocks the sound once the player has loaded its song.
+  const loading = useRef(true);
+  const tapped = useRef(false); // the last start followed a tap
+  const watch = useCallback(() => {
+    clearTimeout(watchdog.current);
+    watchdog.current = setTimeout(
+      () => {
+        if (now.current.playing || !now.current.wanted) return;
+        setSilent(true);
+        if (tapped.current) setStuck(true);
+      },
+      loading.current ? LOAD_MS : activated() ? SLOW_MS : BLOCKED_MS,
+    );
+  }, []);
+
+  const requested = useRef(""); // the song the player was last told to load
   const start = useCallback((next: string, afterTap: boolean) => {
     const player = controller.current;
     if (!player) return;
     if (loaded.current !== next) {
+      if (requested.current !== next) loading.current = true;
+      requested.current = next;
       player.loadUri(next);
       position.current = 0;
       remaining.current = Infinity;
@@ -97,17 +116,10 @@ export function useNeedleSound({ uris, record = "", index, down, onStartedElsewh
     loaded.current = next;
     now.current.starting = true;
     now.current.commandAt = performance.now();
+    tapped.current = afterTap;
     player.resume();
-    clearTimeout(watchdog.current);
-    watchdog.current = setTimeout(
-      () => {
-        if (now.current.playing || !now.current.wanted) return;
-        setSilent(true);
-        if (afterTap) setStuck(true);
-      },
-      activated() ? SLOW_MS : BLOCKED_MS,
-    );
-  }, []);
+    watch();
+  }, [watch]);
 
   // The player is created up front, so it is ready when the needle lands.
   useEffect(() => {
@@ -165,6 +177,12 @@ export function useNeedleSound({ uris, record = "", index, down, onStartedElsewh
           if (!alive) return created.destroy();
           controller.current = created;
           loaded.current = first;
+          requested.current = first;
+          loading.current = true;
+          created.addListener("ready", () => {
+            loading.current = false;
+            if (now.current.starting && now.current.wanted) watch();
+          });
           created.addListener("playback_update", onUpdate);
           setReady(true);
         });
@@ -184,7 +202,7 @@ export function useNeedleSound({ uris, record = "", index, down, onStartedElsewh
       setReady(false);
       setPlaying(false);
     };
-  }, [record]);
+  }, [record, watch]);
 
   useEffect(() => {
     if (!ready) return;

@@ -55,8 +55,8 @@ class Player {
   gone = false;
   constructor(public uri: string) {}
   listener: (e: PlaybackUpdate) => void = () => {};
-  addListener(_: string, listener: (e: PlaybackUpdate) => void) {
-    this.listener = listener;
+  addListener(event: string, listener: (e: PlaybackUpdate) => void) {
+    if (event === "playback_update") this.listener = listener;
   }
   report(isPaused: boolean, position = 1000) {
     this.playing = !isPaused;

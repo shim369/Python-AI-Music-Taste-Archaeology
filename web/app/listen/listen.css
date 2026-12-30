@@ -135,11 +135,12 @@
   inset: 2%;
   transform: translateX(4%);
   transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
-  animation: arrive 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .is-playing .disc {
   transform: translateX(34%);
+  transition-duration: 1.6s;
+  transition-timing-function: cubic-bezier(0.35, 0, 0.2, 1);
 }
 
 .disc i {
@@ -161,12 +162,13 @@
 /* While a station is being tuned in, the record of the empty sleeve is already turning. */
 .is-loading .disc {
   transform: translateX(34%);
-  transition-delay: 0.25s;
+  transition-duration: 1.6s;
+  transition-timing-function: cubic-bezier(0.35, 0, 0.2, 1);
 }
 
-/* A new song: its record comes out of the sleeve. */
-@keyframes arrive {
-  from {
+/* A new song: its record starts inside the sleeve and comes out, slowly while one plays or loads. */
+@starting-style {
+  .booth .disc {
     transform: translateX(-2%);
   }
 }
@@ -394,7 +396,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .disc,
   .is-playing .disc i,
   .is-loading .disc i {
     animation: none;
