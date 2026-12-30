@@ -22,6 +22,19 @@ class GeminiNotConfiguredError(GeminiError):
         )
 
 
+class NamesUnreadError(GeminiError):
+    """Without the names of all songs, nobody can tell whether a text contains one."""
+
+    code = "names_unread"
+    http_status = 503
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Spotify から曲名を読めないため、いまは Gemini に送れません。Spotify の画面で"
+            "接続を確かめてください。"
+        )
+
+
 class GeminiRejectedError(GeminiError):
     """The key or the model name was not accepted; retrying does not help."""
 

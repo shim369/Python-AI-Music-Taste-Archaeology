@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from music_taste.services.gemini.client import JsonModel
 from music_taste.services.gemini.errors import GeminiError
-from music_taste.services.gemini.names import artist_names, find_name, has_link
+from music_taste.services.gemini.names import artist_names, find_name, has_link, require_names
 from music_taste.services.gemini.run import ask
 from music_taste.services.library import LibraryService, TagSummary, TrackSummary
 from music_taste.utils.normalize import normalize_text
@@ -81,6 +81,7 @@ class TagSuggestionService:
         track = library.get_track(track_id)
         tracks = library.list_tracks()
         tags = library.list_tags()
+        require_names(tracks)
         payload = _payload(comment.strip(), track, tracks, tags)
 
         _, answer = ask(

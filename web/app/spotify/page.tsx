@@ -55,6 +55,12 @@ export default function SpotifyPage() {
       {s?.connected && (
         <>
           <p className="meta">Spotify に接続中: {s.display_name ?? "アカウント名は未取得"}</p>
+          {s.songs > 0 && (
+            <p className="meta">
+              曲名とジャケットは、1日ごとに Spotify から読み直します。いま読めている曲: {s.songs_named} / {s.songs}曲
+            </p>
+          )}
+          {s.names_error && <p className="form-error" role="alert">曲名を読めませんでした。{s.names_error}</p>}
           {!s.playlist_ready && (
             <section className="panel">
               <p>プレイリスト機能には追加の権限が必要です。データを削除せずに再連携できます。</p>

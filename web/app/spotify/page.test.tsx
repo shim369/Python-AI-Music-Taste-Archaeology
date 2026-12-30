@@ -11,7 +11,7 @@ const spotifyImport = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   api: {
-    spotifyStatus: () => Promise.resolve({ configured: true, connected: true, playlist_ready: true, display_name: "shim" }),
+    spotifyStatus: () => Promise.resolve({ configured: true, connected: true, playlist_ready: true, display_name: "shim", songs: 302, songs_named: 250, names_error: "Spotify API エラー（403）" }),
     disconnectPreview: () => Promise.resolve({ spotify_tracks: 0, linked_manual_tracks: 0 }),
     spotifyImport: (sources: string[], savedMax: number) => spotifyImport(sources, savedMax),
     logout: vi.fn(),
@@ -49,6 +49,13 @@ async function importSavedAndTopShort() {
   await act(async () => form.requestSubmit());
   await flush();
 }
+
+it("shows how many songs have a name today, and why the others do not", async () => {
+  await act(async () => root.render(<SpotifyPage />));
+  await flush();
+  expect(container.textContent).toContain("いま読めている曲: 250 / 302曲");
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe("曲名を読めませんでした。Spotify API エラー（403）");
+});
 
 describe("Spotify library import", () => {
   it("imports one source per request", async () => {
