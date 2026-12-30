@@ -6,6 +6,7 @@ export interface PlaybackUpdate {
 
 export interface SpotifyController {
   addListener(event: "playback_update", listener: (e: PlaybackUpdate) => void): void;
+  addListener(event: "ready", listener: () => void): void; // every loaded song; commands wait in a queue until then
   loadUri(uri: string): void;
   resume(): void;
   pause(): void;

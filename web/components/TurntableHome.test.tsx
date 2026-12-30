@@ -23,9 +23,15 @@ const track = (no: number, name: string, label: string): Track => ({
 const tracks = [track(1, "aaa", "#夜に聴く"), track(2, "ccc", "評価待ち"), track(3, "bbb", "もう一度")];
 
 let update: (e: PlaybackUpdate) => void;
+let ready: () => void;
+let loads = true; // false: the test says when the player has loaded
 const player = {
-  addListener: vi.fn((_: string, listener: typeof update) => void (update = listener)),
-  loadUri: vi.fn(),
+  addListener: vi.fn((event: string, listener: (e?: unknown) => void) => {
+    if (event !== "ready") return void (update = listener);
+    ready = listener;
+    if (loads) ready();
+  }),
+  loadUri: vi.fn(() => void (loads && ready())),
   resume: vi.fn(),
   pause: vi.fn(),
   destroy: vi.fn(),
@@ -60,6 +66,7 @@ function setActivated(value: boolean) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  loads = true;
   // jsdom has no WebGL; the page then shows the track list alone.
   HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue(null) as never;
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -305,6 +312,42 @@ describe("TurntableHome", () => {
     await report(false);
     expect(section().className).not.toContain("is-waiting");
     expect(container.querySelector("button.tap-to-play")).toBeNull();
+  });
+
+  it("does not take a player that is still loading for a blocked one", async () => {
+    setReducedMotion(true);
+    loads = false;
+    await render();
+    await land();
+    await sleep(9000);
+    expect(section().className).not.toContain("is-waiting");
+    await act(async () => ready());
+    await report(false);
+    await sleep(6000);
+    expect(section().className).toContain("is-playing");
+    expect(section().className).not.toContain("is-waiting");
+  });
+
+  it("counts from the moment the player has loaded when the browser blocks it", async () => {
+    setReducedMotion(true);
+    setActivated(false);
+    loads = false;
+    await render();
+    await land();
+    await sleep(3000);
+    expect(section().className).not.toContain("is-waiting");
+    await act(async () => ready());
+    await sleep(1300);
+    expect(section().className).toContain("is-waiting");
+  });
+
+  it("asks for a tap in the end when the player never loads", async () => {
+    setReducedMotion(true);
+    loads = false;
+    await render();
+    await land();
+    await sleep(20500);
+    expect(section().className).toContain("is-waiting");
   });
 
   it("points at the Spotify player when even a tap does not start it", async () => {
