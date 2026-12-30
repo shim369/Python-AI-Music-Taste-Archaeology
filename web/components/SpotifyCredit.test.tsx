@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -15,17 +18,17 @@ beforeEach(() => {
 });
 afterEach(async () => act(async () => root.unmount()));
 
-it("credits Spotify with its logo, and with its name while the logo file is missing", async () => {
-  Object.defineProperty(HTMLImageElement.prototype, "complete", { configurable: true, get: () => false });
+it("credits Spotify with its logo", async () => {
   await act(async () => root.render(<SpotifyCredit />));
   const link = container.querySelector("a")!;
   const logo = link.querySelector("img")!;
   expect(link.href).toBe("https://open.spotify.com/");
   expect([logo.getAttribute("src"), logo.alt]).toEqual([LOGO, "Spotify"]);
 
-  await act(async () => logo.dispatchEvent(new Event("error")));
-  expect(link.querySelector("img")).toBeNull();
-  expect(link.textContent).toBe("楽曲情報・ジャケット画像の提供元: Spotify");
+  // The space around the logo comes from the CSS, so the file must not bring its own.
+  const svg = readFileSync(join(process.cwd(), "public", LOGO), "utf8");
+  expect(svg).toContain(`width="${logo.width}" height="${logo.height}"`);
+  expect(svg).not.toContain("<rect");
 });
 
 it("links a song to Spotify, and nothing that is not there", async () => {
