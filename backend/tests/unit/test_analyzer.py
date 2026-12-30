@@ -16,7 +16,6 @@ def test_empty_library_does_not_crash() -> None:
     assert "楽曲がまだ登録されていません。" in report.data_quality.notes
     assert report.distribution.like_rate.rate is None
     assert report.distribution.mean_score.mean is None
-    assert report.artists == [] and report.albums == []
     assert report.tags[0].like_rate_comparison.finding is Finding.INSUFFICIENT_DATA
     assert report.tags[0].like_rate_comparison.needed_a == T.min_group_size
     assert report.drift.windows == [] and report.drift.first_vs_last is None
@@ -46,7 +45,7 @@ def test_distribution_counts_and_shares() -> None:
 def test_data_quality_explains_missing_data() -> None:
     tracks = [
         track(1, Verdict.LIKE, score=4, reviewed=False, comment="c"),
-        track(2, Verdict.DISLIKE, album=(1, "LP")),
+        track(2, Verdict.DISLIKE),
         track(3),
     ]
 
@@ -55,49 +54,21 @@ def test_data_quality_explains_missing_data() -> None:
     assert (dq.n_tracks, dq.n_rated, dq.n_unrated, dq.n_scored) == (3, 2, 1, 1)
     assert dq.n_with_comment == 1
     assert dq.n_rated_and_tags_reviewed == 1
-    assert dq.n_without_album == 2
     joined = " ".join(dq.notes)
     assert "参考値" in joined
     assert "5段階評価があるのは1件" in joined
     assert "1件はタグ付けが未完了" in joined
-    assert "アルバム情報のない曲が2件" in joined
 
 
-def test_artist_tendency_counts_featured_artists_and_flags_small_groups() -> None:
-    main, guest = (1, "Main"), (2, "Guest")
-    tracks = [track(i, Verdict.LIKE, artists=(main,)) for i in range(1, 6)]
-    tracks.append(track(6, Verdict.DISLIKE, artists=(main, guest)))
-    tracks.append(track(7, artists=(guest,)))  # unrated: ignored
+def test_nothing_is_grouped_by_what_comes_from_spotify() -> None:
+    """Developer Policy III.13: the report must not even name an artist, album or title."""
+    tracks = [track(i, Verdict.LIKE, artists=((7, "Main"),), album=(1, "LP")) for i in range(1, 9)]
 
-    artists = {a.label: a for a in analyze(tracks, [], [], T, now=NOW).artists}
+    report = analyze(tracks, [GUITAR], [], T, now=NOW)
 
-    assert artists["Main"].n_rated == 6 and artists["Main"].n_like == 5
-    assert artists["Main"].sufficient is True and artists["Main"].needed == 0
-    assert artists["Guest"].n_rated == 1 and artists["Guest"].n_dislike == 1
-    assert artists["Guest"].sufficient is False and artists["Guest"].needed == 4
-
-
-def test_artists_with_same_name_are_kept_apart() -> None:
-    tracks = [
-        track(1, Verdict.LIKE, artists=((1, "Same"),)),
-        track(2, Verdict.DISLIKE, artists=((2, "Same"),)),
-    ]
-
-    artists = analyze(tracks, [], [], T, now=NOW).artists
-
-    assert sorted(a.key for a in artists) == ["1", "2"]
-
-
-def test_album_tendency_skips_tracks_without_album() -> None:
-    tracks = [
-        track(1, Verdict.LIKE, album=(10, "LP")),
-        track(2, Verdict.DISLIKE, album=(10, "LP")),
-        track(3, Verdict.LIKE),
-    ]
-
-    albums = analyze(tracks, [], [], T, now=NOW).albums
-
-    assert [(a.label, a.n_rated) for a in albums] == [("LP", 2)]
+    assert not {"artists", "albums"} & set(type(report).model_fields)
+    text = report.model_dump_json()
+    assert "Main" not in text and "LP" not in text and tracks[0].title not in text
 
 
 def test_tag_relationship_uses_only_reviewed_tracks() -> None:

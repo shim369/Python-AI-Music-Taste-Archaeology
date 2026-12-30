@@ -25,7 +25,5 @@ def test_end_to_end_from_manual_entry_to_report(session: Session) -> None:
     assert report.data_quality.n_tracks == 13
     assert report.data_quality.n_rated == 12
     assert report.distribution.like_rate.rate == 0.5
-    assert {a.label for a in report.artists} == {"A", "B"}
-    assert [a.label for a in report.albums] == ["X"]
     assert report.tags[0].like_rate_comparison.finding is Finding.HIGHER
     assert len(report.drift.windows) == 2  # 12 first ratings, window size 10

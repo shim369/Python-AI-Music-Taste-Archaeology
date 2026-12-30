@@ -2,8 +2,8 @@
 
 These models are the single source of truth for the UI, for the snapshot stored in
 `analysis_runs.stats_snapshot`, and (in Phase 5) for building the Gemini payload.
-Track and artist names appear here for the UI only; the Gemini payload builder
-selects a restricted subset.
+Nothing here comes from Spotify except the IDs of the tracks per month; the Gemini payload
+builder selects a restricted subset.
 """
 
 from __future__ import annotations
@@ -57,7 +57,6 @@ class DataQuality(_Model):
     n_with_comment: int
     n_tags_reviewed: int
     n_rated_and_tags_reviewed: int
-    n_without_album: int
     n_tags: int
     notes: list[str]
 
@@ -74,19 +73,6 @@ class Distribution(_Model):
     like_rate: RateEstimate
     score_histogram: dict[int, int]
     mean_score: MeanEstimate
-
-
-class GroupTendency(_Model):
-    key: str
-    label: str
-    n_rated: int
-    n_like: int
-    n_neutral: int
-    n_dislike: int
-    like_rate: RateEstimate
-    mean_score: MeanEstimate
-    sufficient: bool
-    needed: int
 
 
 class TagRelationship(_Model):
@@ -154,8 +140,6 @@ class TasteReport(_Model):
     thresholds: AnalysisThresholds
     data_quality: DataQuality
     distribution: Distribution
-    artists: list[GroupTendency]
-    albums: list[GroupTendency]
     tags: list[TagRelationship]
     high_low: HighLowComparison
     drift: Drift

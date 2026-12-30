@@ -77,7 +77,7 @@ def test_the_record_stays_the_same_all_day_in_tokyo(session: Session) -> None:
     assert not set(ids(tomorrow)) & set(ids(first))
 
 
-def test_picks_come_first_then_liked_artists_then_the_rest(session: Session) -> None:
+def test_picks_come_first_then_unrated_songs_then_liked_ones(session: Session) -> None:
     library = LibraryService(session)
     tag = library.create_tag(TagInput(name="夜に聴く")).id
     for i in range(6):
@@ -89,17 +89,14 @@ def test_picks_come_first_then_liked_artists_then_the_rest(session: Session) -> 
     tagged = add(session, 200)
     library.set_track_tags(tagged, [tag])
     rate(session, add(session, 201, "歌手C"))
-    by_liked_artist = add(session, 202, "歌手C")
-    waiting = [add(session, 210 + i) for i in range(2)]
+    # An artist with liked songs gets no priority: that would analyze Spotify Content.
+    waiting = [add(session, 202, "歌手C"), *(add(session, 210 + i) for i in range(2))]
     add(session, 220, "歌手A", playable=False)
 
     songs = service(session).today(NOON).songs
 
-    assert [(s.track.id, s.label) for s in songs[:2]] == [
-        (tagged, "#夜に聴く"),
-        (by_liked_artist, "好きなアーティスト"),
-    ]
-    assert {(s.track.id, s.label) for s in songs[2:4]} == {(i, "評価待ち") for i in waiting}
+    assert (songs[0].track.id, songs[0].label) == (tagged, "#夜に聴く")
+    assert {(s.track.id, s.label) for s in songs[1:4]} == {(i, "評価待ち") for i in waiting}
     # Nothing unrated is left, so songs liked before come back.
     assert [s.label for s in songs[4:]] == ["もう一度", "もう一度"]
     assert all(s.track.verdict is Verdict.LIKE and not s.answered for s in songs[4:])
@@ -114,16 +111,6 @@ def test_one_artist_does_not_fill_the_record_while_others_wait(session: Session)
 
     artists = [s.track.artists[0] for s in service(session).today(NOON).songs]
     assert artists.count("歌手A") == 2
-
-
-def test_artists_who_were_only_disliked_come_after_unknown_ones(session: Session) -> None:
-    rate(session, add(session, 0, "歌手A"), Verdict.DISLIKE)
-    disliked = add(session, 1, "歌手A")
-    others = [add(session, i) for i in range(2, 7)]
-
-    songs = ids(service(session).today(NOON))
-    assert set(songs[:5]) == set(others)
-    assert songs[5] == disliked
 
 
 def test_an_empty_library_gives_no_songs_and_a_short_record_fills_up(session: Session) -> None:
