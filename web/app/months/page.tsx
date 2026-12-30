@@ -5,6 +5,7 @@ import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, us
 
 import Header from "@/components/Header";
 import { PageTitle } from "@/components/Page";
+import SpotifyLink from "@/components/SpotifyLink";
 import StratumNote from "@/components/StratumNote";
 import { api, type MonthDetail } from "@/lib/api";
 import { CARDS, isLong, monthInYear, monthNumber, pageCount, recordsOf, yearsOf } from "@/lib/jukebox";
@@ -71,9 +72,12 @@ function TitleCard({ song, no, state, link, onPress }: { song: Song; no: number;
       </a>
     );
   return (
-    <button type="button" className={`card ${state}`} aria-pressed={state.startsWith("on")} onClick={onPress}>
-      {inner}
-    </button>
+    <>
+      <button type="button" className={`card ${state}`} aria-pressed={state.startsWith("on")} onClick={onPress}>
+        {inner}
+      </button>
+      <SpotifyLink url={song.spotify_url} title={song.title} />
+    </>
   );
 }
 

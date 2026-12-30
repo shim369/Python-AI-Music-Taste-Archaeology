@@ -9,6 +9,7 @@ import { bandAt } from "@/lib/geometry";
 import type { Track } from "@/lib/songs";
 import { usePrefersReducedMotion, useWebGL } from "@/lib/useLoad";
 import { useNeedleSound } from "@/lib/useNeedleSound";
+import SpotifyLink from "./SpotifyLink";
 import type { TurntableMotion } from "./Turntable";
 
 const Turntable = dynamic(() => import("./Turntable"), { ssr: false });
@@ -232,6 +233,7 @@ export default function TurntableHome({ day, tracks }: { day: string; tracks: Tr
                     </>
                   )}
                 </button>
+                <SpotifyLink url={t.track.spotify_url} title={t.track.title} />
               </li>
             );
           })}

@@ -8,6 +8,7 @@ import "./listen.css";
 import AskGemini from "@/components/AskGemini";
 import Header from "@/components/Header";
 import { PageTitle } from "@/components/Page";
+import SpotifyLink from "@/components/SpotifyLink";
 import { api, type NextPage, type NextSong } from "@/lib/api";
 import { SPOTIFY_ATTRIBUTION } from "@/lib/labels";
 import { useAction } from "@/lib/useLoad";
@@ -246,6 +247,7 @@ export default function ListenPage() {
                   <span className="name">{s.title}</span>
                   <span className="artist">{s.artists.join(", ")}</span>
                 </button>
+                <SpotifyLink url={s.spotify_url} title={s.title} />
               </li>
             ))}
           </ol>
