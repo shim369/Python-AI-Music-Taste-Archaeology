@@ -137,7 +137,7 @@ def test_the_same_song_is_recognized_by_todays_name(session: Session) -> None:
     assert error.value.existing_track_id == track_id
 
 
-def test_names_from_before_are_used_only_while_spotify_cannot_be_asked(session: Session) -> None:
+def test_a_name_left_in_the_database_is_never_shown(session: Session) -> None:
     session.add(
         Track(
             title="前の名前",
@@ -148,7 +148,7 @@ def test_names_from_before_are_used_only_while_spotify_cannot_be_asked(session: 
     )
     session.flush()
     library = LibraryService(session)
-    assert [(t.title, t.named) for t in library.list_tracks()] == [("前の名前", True)]
+    assert [(t.title, t.named) for t in library.list_tracks()] == [(UNREAD_TITLE, False)]
 
     refresh(session, lambda i: sp(i, "今の名前"))
     assert [t.title for t in library.list_tracks()] == ["今の名前"]

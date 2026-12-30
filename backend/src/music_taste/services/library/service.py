@@ -158,9 +158,7 @@ def _describe(track: Track, copies: Mapping[str, TrackCopy | None]) -> _Descript
             album=copy.album,
             image_url=copy.image_url,
         )
-    # Manual tracks. Also Spotify songs from before Dec 31, 2026, whose names are still in the
-    # database, on a day when Spotify cannot be asked. New ones have no name there.
-    if not track.title:
+    if from_spotify:  # the database has no name for these
         return _Description(UNREAD_TITLE, named=False)
     return _Description(
         title=track.title,

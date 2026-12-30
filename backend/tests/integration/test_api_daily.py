@@ -11,17 +11,17 @@ from sqlalchemy.orm import Session
 
 from music_taste.config import AnalysisThresholds
 from music_taste.database.models import (
-    Artist,
     DailyTrack,
-    MetadataSource,
     RatingEvent,
-    Track,
-    TrackArtist,
+    TrackOriginKind,
     Verdict,
 )
-from music_taste.schemas.library import RatingInput, TagInput
+from music_taste.schemas.library import ManualTrackInput, RatingInput, TagInput
+from music_taste.schemas.spotify import SpotifyTrack
 from music_taste.services.daily.service import RECORD_SIZE, DailyRecord, DailyService
 from music_taste.services.library import LibraryService, NotFoundError
+from music_taste.services.spotify.importer import SpotifyImporter
+from tests.spotify_data import track_json
 
 ZONE = ZoneInfo("Asia/Tokyo")
 NOON = datetime(2026, 12, 29, 3, 0, tzinfo=UTC)  # 12:00 in Tokyo
@@ -29,19 +29,11 @@ NOON = datetime(2026, 12, 29, 3, 0, tzinfo=UTC)  # 12:00 in Tokyo
 
 def add(session: Session, n: int, artist: str = "", *, playable: bool = True) -> int:
     name = artist or f"歌手{n}"
-    row = session.scalar(select(Artist).where(Artist.name == name)) or Artist(
-        name=name, normalized_name=name, metadata_source=MetadataSource.SPOTIFY
-    )
-    track = Track(
-        title=f"曲{n}",
-        normalized_key=f"曲{n}",
-        metadata_source=MetadataSource.SPOTIFY,
-        spotify_url=f"https://open.spotify.com/track/s{n}" if playable else None,
-        artist_links=[TrackArtist(artist=row, position=0)],
-    )
-    session.add(track)
-    session.flush()
-    return track.id
+    if not playable:
+        song = ManualTrackInput(title=f"曲{n}", artists=[name])
+        return LibraryService(session).add_manual_track(song).track.id
+    track = SpotifyTrack.model_validate(track_json(f"s{n}", f"曲{n}", artists=((name, name),)))
+    return SpotifyImporter(session).import_tracks([track], TrackOriginKind.SAVED).track_ids[0]
 
 
 def rate(session: Session, track_id: int, verdict: Verdict = Verdict.LIKE) -> None:
