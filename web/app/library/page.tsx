@@ -4,9 +4,11 @@ import { type FormEvent, useMemo, useState } from "react";
 
 import Loading from "@/components/Loading";
 import Page from "@/components/Page";
+import SpotifyCredit from "@/components/SpotifyCredit";
+import SpotifyLink from "@/components/SpotifyLink";
 import TrackEditor, { TrackHeader } from "@/components/TrackEditor";
 import { api, EXPORT_CSV_URL, type TrackSummary, type Verdict } from "@/lib/api";
-import { SPOTIFY_ATTRIBUTION, VERDICT_LABELS, VERDICTS } from "@/lib/labels";
+import { VERDICT_LABELS, VERDICTS } from "@/lib/labels";
 import { useAction, useLoad } from "@/lib/useLoad";
 
 export default function LibraryPage() {
@@ -43,7 +45,7 @@ export default function LibraryPage() {
       kicker="LIBRARY"
       title="ライブラリ"
       lead="登録した曲の一覧です。曲を選ぶと評価とタグを編集できます。"
-      footer={list.some((t) => t.metadata_source === "spotify") ? SPOTIFY_ATTRIBUTION : undefined}
+      footer={list.some((t) => t.metadata_source === "spotify") ? <SpotifyCredit /> : undefined}
     >
       <AddTrack
         onAdded={async (message) => {
@@ -101,6 +103,7 @@ export default function LibraryPage() {
                 {track.score !== null && ` ★${track.score}`}
               </span>
             </button>
+            <SpotifyLink url={track.spotify_url} title={track.title} />
             {openId === track.id && tags.data && (
               <div className="panel">
                 <TrackHeader track={track} />
