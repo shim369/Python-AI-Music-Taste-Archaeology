@@ -139,6 +139,7 @@
 
 .is-playing .disc {
   transform: translateX(34%);
+  transition: transform 1.6s cubic-bezier(0.35, 0, 0.2, 1);
 }
 
 .disc i {
@@ -160,7 +161,14 @@
 /* While a station is being tuned in, the record of the empty sleeve is already turning. */
 .is-loading .disc {
   transform: translateX(34%);
-  transition-delay: 0.25s;
+  transition: transform 1.6s 0.35s cubic-bezier(0.35, 0, 0.2, 1);
+}
+
+/* A new sleeve always starts with its record inside, or the record would be out from the first frame. */
+@starting-style {
+  .booth .disc {
+    transform: translateX(4%);
+  }
 }
 
 @keyframes arrive {
