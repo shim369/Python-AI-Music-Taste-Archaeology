@@ -24,7 +24,7 @@ Recorded locally with real songs in Spotify's embedded player. The ratings, tags
 - **Rate:** listen to tracks while adding a verdict, an optional 1–5 star rating, subjective tags and comments. Gemini can suggest tags from what you wrote (optional).
 - **Listen:** the home screen has one record a day with six automatically chosen tracks. Put the needle down to play them from the top.
 - **Explore:** browse a monthly jukebox of your listening preferences. Gemini can name the layers of your taste over time (optional).
-- **Analyze:** see which tags go with the songs you like, and which artists you like most songs by. Hypotheses that your ratings refute can be reworked with Gemini (optional).
+- **Analyze:** see which tags go with the songs you like. Hypotheses that your ratings refute can be reworked with Gemini (optional).
 - **Next to listen:** An endless queue that works from zero ratings. It finds tracks outside your library by searching Spotify for artists you like, for guests on tracks you know and for artists you have not rated yet, and it adapts as you press the heart or skip. Your tags are stations, and Gemini can suggest more from your own tag names and rating totals.
 - **Playlists:** create Spotify playlists from selected star ratings, choose their visibility, and browse and play your playlists.
 - **Manage:** filter and edit the library, merge tags, export CSV and disconnect Spotify.
@@ -115,7 +115,7 @@ The frontend (`web/`) and the API (`backend/`) live in one Vercel project. Verce
 | API entry point | `app` in `backend/main.py`, run as a Python function for up to 60 seconds |
 | Region | Singapore (`sin1`). Keep it close to the database |
 | Python version and dependencies | `backend/.python-version`, `backend/pyproject.toml`, `backend/uv.lock` |
-| Migrations | `music-taste migrate --hosted` runs during the API build. Without a database it warns and skips them |
+| Migrations | `music-taste migrate --hosted` runs during the API build of a production deployment. Previews skip it, and without a database it warns and skips |
 | Database | Postgres. Vercel functions do not keep files, so SQLite cannot be used. Until a database is connected the API returns 503 and the login page says so |
 
 ### 1. Create a Postgres database
@@ -153,7 +153,7 @@ Add them under Settings → Environment Variables. Every option is described in 
 
 Without the two Gemini variables, everything except tag suggestions, hypotheses and layer names works. On the free tier, Google uses what is sent to improve its products: your tag names, rating totals and, when you ask for tag suggestions, your comment.
 
-Preview deployments run migrations too. To keep them away from production data, set `DATABASE_URL` for Production only, or give previews their own database (a Neon branch, for example). With Production only, previews report that no database is connected.
+Preview deployments do not run migrations, because a migration can delete data and a preview may be connected to the production database. The API build tells them apart by `VERCEL_ENV` and fails without it; turn on "Automatically expose System Environment Variables" if that happens. A preview can still write to the database it is connected to, so set `DATABASE_URL` for Production only to keep it away from production data. Previews then report that no database is connected.
 
 Then redeploy the latest deployment. The build log says `database is at the latest revision` once the migrations are done.
 
@@ -169,7 +169,7 @@ uv run music-taste copy-db --source sqlite:///data/app.db --target "<production 
 ```
 
 - Both databases must be on the latest migration, and the target must be empty.
-- Tracks, ratings, rating history, tags, analyses and hypotheses are copied. The Spotify token is not, so sign in again at `/spotify`.
+- Tracks, ratings, rating history, tags, analyses and hypotheses are copied. The Spotify token is not, so sign in again at `/spotify`; the names of songs from Spotify are then read again.
 
 ### 7. Check that it works
 

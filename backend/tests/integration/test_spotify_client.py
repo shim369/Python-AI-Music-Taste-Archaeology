@@ -71,7 +71,7 @@ def test_search_sends_bearer_token_and_caps_limit(
     assert dict(request.url.params) == {"q": "blue", "type": "track", "limit": "10", "offset": "10"}
     assert page.total == 31
     track = page.items[0]
-    assert (track.id, track.name, track.isrc) == ("trk1", "Song", "ISRCtrk1")
+    assert (track.id, track.name) == ("trk1", "Song")
     assert track.spotify_url == "https://open.spotify.com/track/trk1"
     assert track.album is not None and track.album.best_image_url() == "https://i.scdn.co/300"
 

@@ -5,8 +5,6 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from music_taste.database.models import (
-    Album,
-    Artist,
     MetadataSource,
     Track,
     TrackOriginKind,
@@ -48,8 +46,6 @@ def test_new_track_is_created_as_unrated_candidate(session: Session) -> None:
     assert t.metadata_source is MetadataSource.SPOTIFY
     assert t.origins == (TrackOriginKind.SAVED,)
     assert t.verdict is Verdict.UNRATED
-    row = session.get(Track, t.id)
-    assert row is not None and (row.isrc, row.duration_ms) == ("ISRCtrk1", 201000)
 
 
 def test_importing_twice_does_not_duplicate(session: Session) -> None:
@@ -61,18 +57,9 @@ def test_importing_twice_does_not_duplicate(session: Session) -> None:
 
     assert (again.created, again.existing) == (0, 1)
     assert other.existing == 1
-    assert (count(session, Track), count(session, Artist), count(session, Album)) == (1, 1, 1)
+    assert count(session, Track) == 1
     t = LibraryService(session).list_tracks()[0]
     assert set(t.origins) == {TrackOriginKind.SAVED, TrackOriginKind.TOP_SHORT}
-
-
-def test_artists_and_albums_are_shared_by_spotify_id(session: Session) -> None:
-    SpotifyImporter(session).import_tracks(
-        [sp("t1", "One"), sp("t2", "Two"), sp("t3", "Three", album=("alb2", "Other"))],
-        TrackOriginKind.SAVED,
-    )
-
-    assert (count(session, Track), count(session, Artist), count(session, Album)) == (3, 1, 2)
 
 
 def test_manual_track_gains_spotify_link_but_keeps_its_data(session: Session) -> None:

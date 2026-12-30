@@ -5,14 +5,14 @@ import { type FormEvent, useState } from "react";
 
 import Loading from "@/components/Loading";
 import Page from "@/components/Page";
+import SpotifyCredit from "@/components/SpotifyCredit";
 import { api, type Playlist, type PlaylistCreated } from "@/lib/api";
-import { SPOTIFY_ATTRIBUTION } from "@/lib/labels";
 import { useAction, useLoad } from "@/lib/useLoad";
 
 export default function PlaylistsPage() {
   const status = useLoad(api.spotifyStatus);
   return (
-    <Page kicker="SPOTIFY" title="プレイリスト" lead="星の評価からプレイリストを作り、Spotify のプレイリストを聴けます。" footer={SPOTIFY_ATTRIBUTION}>
+    <Page kicker="SPOTIFY" title="プレイリスト" lead="星の評価からプレイリストを作り、Spotify のプレイリストを聴けます。" footer={<SpotifyCredit />}>
       {status.error && <p className="form-error" role="alert">{status.error}</p>}
       {!status.data && !status.error && <Loading />}
       {status.data && !status.data.playlist_ready && (

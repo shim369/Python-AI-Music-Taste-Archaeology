@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 from pydantic import BaseModel, Field
 
-from music_taste.api.deps import SessionDep, require_login
+from music_taste.api.deps import SessionDep, require_login, song_names
 from music_taste.database.models import TrackOriginKind, Verdict
 from music_taste.schemas.library import ManualTrackInput, RatingInput, TagInput
 from music_taste.services.data_admin.export import tracks_to_csv
@@ -19,7 +19,9 @@ from music_taste.services.library import (
     TrackSummary,
 )
 
-router = APIRouter(prefix="/api", tags=["library"], dependencies=[Depends(require_login)])
+router = APIRouter(
+    prefix="/api", tags=["library"], dependencies=[Depends(require_login), Depends(song_names)]
+)
 
 
 class TrackTagsInput(BaseModel):

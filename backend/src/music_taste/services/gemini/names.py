@@ -9,12 +9,19 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Sequence
 
+from music_taste.services.gemini.errors import NamesUnreadError
 from music_taste.services.library import TrackSummary
 from music_taste.utils.normalize import loose_title, normalize_text
 
 # Titles of *other* songs that are shorter than this are mostly everyday words ("夜", "雨").
 MIN_OTHER_TITLE = 3
 _LINK = re.compile(r"://|spotify[:.]|www\.")
+
+
+def require_names(tracks: Iterable[TrackSummary]) -> None:
+    """Call it before anything is sent: a name that was not read cannot be kept out."""
+    if not all(t.named for t in tracks):
+        raise NamesUnreadError
 
 
 def has_link(text: str) -> bool:

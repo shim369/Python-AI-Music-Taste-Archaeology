@@ -10,11 +10,14 @@ Rules that keep conclusions honest:
   track without a tag is "unknown", not "does not have this feature".
 - Group results below `min_group_size` are reported as insufficient, with the number
   of additional ratings needed.
+- Only the user's own ratings and tags are counted. Spotify's Developer Policy (III.13)
+  forbids analyzing Spotify Content, so nothing is grouped by artist, album or any other
+  field that comes from Spotify.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
 
@@ -32,7 +35,6 @@ from music_taste.services.analysis.report import (
     Distribution,
     Drift,
     DriftWindow,
-    GroupTendency,
     HighLowComparison,
     MeanEstimate,
     MonthlyTaste,
@@ -117,11 +119,6 @@ def build_frame(tracks: Sequence[TrackSummary]) -> pd.DataFrame:
     rows = [
         {
             "track_id": t.id,
-            "title": t.title,
-            "artist_ids": list(t.artist_ids),
-            "artists": list(t.artists),
-            "album_id": t.album_id,
-            "album": t.album,
             "verdict": t.verdict.value,
             "score": float(t.score) if t.score is not None else np.nan,
             "has_comment": t.comment is not None,
@@ -132,11 +129,6 @@ def build_frame(tracks: Sequence[TrackSummary]) -> pd.DataFrame:
     ]
     columns = [
         "track_id",
-        "title",
-        "artist_ids",
-        "artists",
-        "album_id",
-        "album",
         "verdict",
         "score",
         "has_comment",
@@ -162,7 +154,6 @@ def data_quality(frame: pd.DataFrame, n_tags: int, t: AnalysisThresholds) -> Dat
     n_rated = len(rated)
     n_scored = int(rated["score"].notna().sum())
     n_reviewed_rated = int(rated["tags_reviewed"].sum())
-    n_without_album = int(frame["album_id"].isna().sum())
 
     notes: list[str] = []
     if len(frame) == 0:
@@ -184,10 +175,6 @@ def data_quality(frame: pd.DataFrame, n_tags: int, t: AnalysisThresholds) -> Dat
             f"評価済みのうち{n_rated - n_reviewed_rated}件はタグ付けが未完了のため、"
             "タグの分析から除外しています。"
         )
-    if n_without_album:
-        notes.append(
-            f"アルバム情報のない曲が{n_without_album}件あり、アルバム別の分析から除外しています。"
-        )
 
     return DataQuality(
         n_tracks=len(frame),
@@ -197,7 +184,6 @@ def data_quality(frame: pd.DataFrame, n_tags: int, t: AnalysisThresholds) -> Dat
         n_with_comment=int(frame["has_comment"].sum()),
         n_tags_reviewed=int(frame["tags_reviewed"].sum()),
         n_rated_and_tags_reviewed=n_reviewed_rated,
-        n_without_album=n_without_album,
         n_tags=n_tags,
         notes=notes,
     )
@@ -228,51 +214,6 @@ def distribution(frame: pd.DataFrame, t: AnalysisThresholds) -> Distribution:
         score_histogram=histogram,
         mean_score=mean_estimate(rated["score"]),
     )
-
-
-def _group_tendencies(
-    rated: pd.DataFrame, key_col: str, label_of: Callable[[int], str], t: AnalysisThresholds
-) -> list[GroupTendency]:
-    results = []
-    for _, group in rated.groupby(key_col, sort=False):
-        key = int(group[key_col].iloc[0])
-        n = len(group)
-        verdicts = group["verdict"]
-        results.append(
-            GroupTendency(
-                key=str(key),
-                label=label_of(key),
-                n_rated=n,
-                n_like=int((verdicts == Verdict.LIKE.value).sum()),
-                n_neutral=int((verdicts == Verdict.NEUTRAL.value).sum()),
-                n_dislike=int((verdicts == Verdict.DISLIKE.value).sum()),
-                like_rate=rate_estimate(int(group["like"].sum()), n, t),
-                mean_score=mean_estimate(group["score"]),
-                sufficient=n >= t.min_group_size,
-                needed=additional_needed(n, t),
-            )
-        )
-    return sorted(results, key=lambda g: (-g.n_rated, g.label))
-
-
-def artist_tendencies(frame: pd.DataFrame, t: AnalysisThresholds) -> list[GroupTendency]:
-    """Every credited artist counts, so a featured artist also gets the track."""
-    rated = frame[frame["rated"]]
-    if rated.empty:
-        return []
-    pairs = rated.explode(["artist_ids", "artists"]).dropna(subset=["artist_ids"])
-    names = dict(zip(pairs["artist_ids"].astype(int), pairs["artists"], strict=True))
-    pairs = pairs.assign(artist_id=pairs["artist_ids"].astype(int))
-    return _group_tendencies(pairs, "artist_id", lambda k: str(names[k]), t)
-
-
-def album_tendencies(frame: pd.DataFrame, t: AnalysisThresholds) -> list[GroupTendency]:
-    rated = frame[frame["rated"] & frame["album_id"].notna()]
-    if rated.empty:
-        return []
-    rated = rated.assign(album_key=rated["album_id"].astype(int))
-    titles = dict(zip(rated["album_key"], rated["album"], strict=True))
-    return _group_tendencies(rated, "album_key", lambda k: str(titles[k]), t)
 
 
 def tag_relationships(
@@ -449,8 +390,6 @@ def analyze(
         thresholds=thresholds,
         data_quality=data_quality(frame, len(tags), thresholds),
         distribution=distribution(frame, thresholds),
-        artists=artist_tendencies(frame, thresholds),
-        albums=album_tendencies(frame, thresholds),
         tags=tag_relationships(frame, tags, thresholds),
         high_low=high_low(frame, tags, thresholds),
         drift=drift(events, track_ids, thresholds),

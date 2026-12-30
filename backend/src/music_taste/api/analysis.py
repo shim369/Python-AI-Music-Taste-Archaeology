@@ -7,13 +7,15 @@ import re
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
-from music_taste.api.deps import SessionDep, SettingsDep, require_login
+from music_taste.api.deps import SessionDep, SettingsDep, require_login, song_names
 from music_taste.database.models import Verdict
 from music_taste.services.analysis import AnalysisService, TasteReport
 from music_taste.services.analysis.report import MonthlyTaste
 from music_taste.services.library import LibraryService, TrackSummary
 
-router = APIRouter(prefix="/api", tags=["analysis"], dependencies=[Depends(require_login)])
+router = APIRouter(
+    prefix="/api", tags=["analysis"], dependencies=[Depends(require_login), Depends(song_names)]
+)
 
 _MONTH = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 

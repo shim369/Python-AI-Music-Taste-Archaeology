@@ -1,7 +1,8 @@
 """Turn Spotify tracks into library entries awaiting the user's rating (design §2.5).
 
-Only identification and display fields are stored. Ranks, play times and counts are
-not: the origin table records *where* a track came from, nothing more.
+Only the Spotify ID is stored for good. Titles, artists and covers are copies that last a
+day (`copies.py`). Ranks, play times and counts are not kept at all: the origin table records
+*where* a track came from, nothing more.
 
 Matching order:
 1. Same Spotify ID → already imported; only the origin is added.
@@ -23,17 +24,15 @@ from sqlalchemy.orm import Session, selectinload
 
 from music_taste.database.base import utc_now
 from music_taste.database.models import (
-    Album,
-    Artist,
     MetadataSource,
     Track,
-    TrackArtist,
     TrackOrigin,
     TrackOriginKind,
 )
-from music_taste.schemas.spotify import SpotifyAlbumRef, SpotifyArtistRef, SpotifyTrack
+from music_taste.schemas.spotify import SpotifyArtistRef, SpotifyTrack
 from music_taste.services.spotify.client import SpotifyClient, TimeRange
-from music_taste.utils.normalize import normalize_text, track_key
+from music_taste.services.spotify.copies import keep_copies, read_copies
+from music_taste.utils.normalize import track_key
 
 LIBRARY_SOURCES = (
     TrackOriginKind.SAVED,
@@ -88,7 +87,7 @@ class SpotifyImporter:
     """Imports a batch with a fixed number of queries.
 
     The hosted database can be far from the function (every query is a network round
-    trip), so existing tracks, artists and albums are loaded up front with a few
+    trip), so existing tracks are loaded up front with a few
     `IN (...)` queries and new rows are written in one flush at the end, instead of
     looking each track up on its own.
     """
@@ -132,6 +131,7 @@ class SpotifyImporter:
             for item, artist_refs in items:
                 imported.append(self._import_one(item, artist_refs, origin, summary, cache))
         self._session.flush()
+        keep_copies(self._session, {item.id: item for item, _ in items if item.id is not None})
         summary.track_ids = [t.id for t in imported]
         return summary
 
@@ -152,10 +152,11 @@ class SpotifyImporter:
         else:
             track = cache.tracks_by_key.get(key)
             if track is None:
-                track = self._create(item, artist_refs, key, cache)
+                track = self._create(item.id, key, cache)
                 summary.created += 1
             elif track.spotify_id is None:
-                self._set_spotify_fields(track, item, self._now())
+                track.spotify_id = item.id
+                track.spotify_fetched_at = self._now()
                 summary.linked += 1
             else:
                 summary.existing += 1
@@ -165,82 +166,23 @@ class SpotifyImporter:
         self._add_origin(track, origin)
         return track
 
-    def _create(
-        self,
-        item: SpotifyTrack,
-        artist_refs: list[SpotifyArtistRef],
-        key: str,
-        cache: _Prefetched,
-    ) -> Track:
-        now = self._now()
-        unique_refs = {a.id: a for a in artist_refs if a.id is not None}
-        artists = [
-            self._artist(spotify_id, ref, now, cache) for spotify_id, ref in unique_refs.items()
-        ]
-        album = (
-            self._album(item.album.id, item.album, now, cache)
-            if item.album and item.album.id
-            else None
-        )
+    def _create(self, spotify_id: str, key: str, cache: _Prefetched) -> Track:
         track = Track(
-            title=item.name,
-            normalized_key=key,
-            album=album,
+            title="",
+            # The column is unique, and the real title must not be stored.
+            normalized_key=f"spotify:{spotify_id}",
             metadata_source=MetadataSource.SPOTIFY,
-            artist_links=[TrackArtist(artist=a, position=i) for i, a in enumerate(artists)],
+            spotify_id=spotify_id,
+            spotify_fetched_at=self._now(),
             origins=[],
         )
-        self._set_spotify_fields(track, item, now)
         self._session.add(track)
         cache.tracks_by_key[key] = track
         return track
 
-    @staticmethod
-    def _set_spotify_fields(track: Track, item: SpotifyTrack, now: datetime) -> None:
-        track.spotify_id = item.id
-        track.spotify_url = item.spotify_url
-        track.isrc = item.isrc
-        track.duration_ms = item.duration_ms
-        track.spotify_fetched_at = now
-
     def _add_origin(self, track: Track, origin: TrackOriginKind) -> None:
         if all(o.origin is not origin for o in track.origins):
             track.origins.append(TrackOrigin(origin=origin, first_seen_at=self._now()))
-
-    def _artist(
-        self, spotify_id: str, ref: SpotifyArtistRef, now: datetime, cache: _Prefetched
-    ) -> Artist:
-        existing = cache.artists.get(spotify_id)
-        if existing is not None:
-            return existing
-        artist = Artist(
-            name=ref.name,
-            normalized_name=normalize_text(ref.name),
-            spotify_id=spotify_id,
-            metadata_source=MetadataSource.SPOTIFY,
-            spotify_fetched_at=now,
-        )
-        self._session.add(artist)
-        cache.artists[spotify_id] = artist
-        return artist
-
-    def _album(
-        self, spotify_id: str, ref: SpotifyAlbumRef, now: datetime, cache: _Prefetched
-    ) -> Album:
-        existing = cache.albums.get(spotify_id)
-        if existing is not None:
-            return existing
-        album = Album(
-            title=ref.name,
-            spotify_id=spotify_id,
-            image_url=ref.best_image_url(),
-            release_date=ref.release_date[:10] if ref.release_date else None,
-            metadata_source=MetadataSource.SPOTIFY,
-            spotify_fetched_at=now,
-        )
-        self._session.add(album)
-        cache.albums[spotify_id] = album
-        return album
 
 
 @dataclass
@@ -248,51 +190,29 @@ class _Prefetched:
     """Existing rows a batch can match, loaded with a few queries."""
 
     tracks_by_spotify_id: dict[str, Track]
+    # By title and main artist: the user's own words, or today's copies of Spotify's.
     tracks_by_key: dict[str, Track]
-    artists: dict[str, Artist]
-    albums: dict[str, Album]
 
     @classmethod
     def load(
         cls, session: Session, items: list[tuple[SpotifyTrack, list[SpotifyArtistRef]]]
     ) -> _Prefetched:
-        track_ids = sorted({i.id for i, _ in items if i.id is not None})
-        keys = sorted({track_key(i.name, refs[0].name) for i, refs in items})
-        artist_ids = sorted({a.id for _, refs in items for a in refs if a.id is not None})
-        album_ids = sorted({i.album.id for i, _ in items if i.album and i.album.id})
+        keys = {track_key(i.name, refs[0].name) for i, refs in items}
+        same_song = {
+            spotify_id: key
+            for spotify_id, copy in read_copies(session).items()
+            if copy is not None
+            and copy.artists
+            and (key := track_key(copy.title, copy.artists[0][1])) in keys
+        }
+        wanted = sorted({i.id for i, _ in items if i.id is not None} | same_song.keys())
 
         tracks: dict[int, Track] = {}
-        for chunk in _chunks(track_ids):
-            stmt = select(Track).where(Track.spotify_id.in_(chunk))
-            tracks.update(
-                {t.id: t for t in session.scalars(stmt.options(selectinload(Track.origins)))}
-            )
-        for chunk in _chunks(keys):
-            stmt = select(Track).where(Track.normalized_key.in_(chunk))
-            tracks.update(
-                {t.id: t for t in session.scalars(stmt.options(selectinload(Track.origins)))}
-            )
-        artists: dict[str, Artist] = {}
-        for chunk in _chunks(artist_ids):
-            artists.update(
-                {
-                    a.spotify_id: a
-                    for a in session.scalars(select(Artist).where(Artist.spotify_id.in_(chunk)))
-                    if a.spotify_id
-                }
-            )
-        albums: dict[str, Album] = {}
-        for chunk in _chunks(album_ids):
-            albums.update(
-                {
-                    a.spotify_id: a
-                    for a in session.scalars(select(Album).where(Album.spotify_id.in_(chunk)))
-                    if a.spotify_id
-                }
-            )
-        return cls(
-            tracks_by_spotify_id={t.spotify_id: t for t in tracks.values() if t.spotify_id},
-            tracks_by_key={t.normalized_key: t for t in tracks.values()},
-            artists=artists,
-            albums=albums,
-        )
+        for column, values in ((Track.spotify_id, wanted), (Track.normalized_key, sorted(keys))):
+            for chunk in _chunks(values):
+                stmt = select(Track).where(column.in_(chunk)).options(selectinload(Track.origins))
+                tracks.update({t.id: t for t in session.scalars(stmt)})
+        by_id = {t.spotify_id: t for t in tracks.values() if t.spotify_id}
+        by_key = {t.normalized_key: t for t in tracks.values()}
+        by_key |= {key: by_id[i] for i, key in same_song.items() if i in by_id}
+        return cls(tracks_by_spotify_id=by_id, tracks_by_key=by_key)

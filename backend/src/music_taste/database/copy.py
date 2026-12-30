@@ -1,7 +1,8 @@
 """Copy the library from one database to another (e.g. local SQLite -> hosted Postgres).
 
 The target must already be migrated to the same revision and hold no user data.
-Short-lived rows (pending Spotify logins, sign-in sessions and failures) and the
+Short-lived rows (copies of Spotify data, pending Spotify logins, sign-in sessions and
+failures) and the
 encrypted Spotify token are not copied: the token is encrypted with a per-install
 key, so Spotify is connected again on the new deployment.
 """
@@ -16,7 +17,9 @@ from sqlalchemy.engine import Connection
 import music_taste.database.models  # noqa: F401  (registers tables)
 from music_taste.database import Base
 
-SKIPPED_TABLES = frozenset({"oauth_pending", "login_sessions", "login_failures", "spotify_tokens"})
+SKIPPED_TABLES = frozenset(
+    {"spotify_cache", "oauth_pending", "login_sessions", "login_failures", "spotify_tokens"}
+)
 BATCH_SIZE = 500
 
 

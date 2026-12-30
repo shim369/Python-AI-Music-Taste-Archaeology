@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from music_taste.api.deps import SessionDep, SettingsDep, require_login
+from music_taste.api.deps import SessionDep, SettingsDep, require_login, song_names
 from music_taste.api.errors import error_response
 from music_taste.config import Settings
 from music_taste.services.analysis import AnalysisService
@@ -16,7 +16,9 @@ from music_taste.services.gemini.client import TIMEOUT, open_gemini
 from music_taste.services.gemini.errors import GeminiError
 from music_taste.services.strata.service import StrataPayload, StrataService, StratumView
 
-router = APIRouter(prefix="/api", tags=["strata"], dependencies=[Depends(require_login)])
+router = APIRouter(
+    prefix="/api", tags=["strata"], dependencies=[Depends(require_login), Depends(song_names)]
+)
 
 
 class StrataState(BaseModel):

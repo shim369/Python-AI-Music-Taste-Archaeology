@@ -6,18 +6,14 @@ from typing import cast
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from music_taste.config import AnalysisThresholds
 from music_taste.database.models import (
-    Artist,
     DailyTrack,
     Hypothesis,
     HypothesisSource,
-    MetadataSource,
-    Track,
-    TrackArtist,
+    TrackOriginKind,
     Verdict,
 )
 from music_taste.schemas.library import RatingInput, TagInput
@@ -26,6 +22,7 @@ from music_taste.services.library import LibraryService, NotFoundError
 from music_taste.services.next.service import MAX_SEARCHES, PAGE_SIZE, NextPage, NextService
 from music_taste.services.spotify.client import SpotifyClient
 from music_taste.services.spotify.errors import SpotifyAuthError, SpotifyRateLimitError
+from music_taste.services.spotify.importer import SpotifyImporter
 from tests.spotify_data import track_json
 
 NOW = datetime(2026, 12, 29, 3, 0, tzinfo=UTC)
@@ -58,26 +55,8 @@ class FakeSpotify:
 
 
 def add(session: Session, n: int, *artists: str) -> int:
-    links = []
-    for position, name in enumerate(artists or (f"歌手{n}",)):
-        row = session.scalar(select(Artist).where(Artist.name == name)) or Artist(
-            name=name,
-            normalized_name=name,
-            spotify_id=f"id{name}",
-            metadata_source=MetadataSource.SPOTIFY,
-        )
-        links.append(TrackArtist(artist=row, position=position))
-    track = Track(
-        title=f"曲{n}",
-        normalized_key=f"曲{n}",
-        metadata_source=MetadataSource.SPOTIFY,
-        spotify_id=f"s{n}",
-        spotify_url=f"https://open.spotify.com/track/s{n}",
-        artist_links=links,
-    )
-    session.add(track)
-    session.flush()
-    return track.id
+    track = found(f"s{n}", *(artists or (f"歌手{n}",)), title=f"曲{n}")
+    return SpotifyImporter(session).import_tracks([track], TrackOriginKind.SAVED).track_ids[0]
 
 
 def rate(session: Session, track_id: int, verdict: Verdict = Verdict.LIKE, *tags: int) -> None:

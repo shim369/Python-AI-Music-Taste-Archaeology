@@ -16,6 +16,7 @@ from music_taste.config import AnalysisThresholds, get_settings
 from music_taste.database.models import AnalysisRun, HypothesisCheck, RunStatus
 from music_taste.services.hypothesis.picks import Pick
 from music_taste.services.hypothesis.service import HypothesisService
+from music_taste.services.library import LibraryService
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/test-model:generateContent"
 KEY = "test-gemini-key"
@@ -68,6 +69,13 @@ def fill(api: TestClient, n: int = 6) -> int:
     return tag
 
 
+def tag_waiting(track_id: int, tag_id: int) -> None:
+    """A tag set before the song is rated, as after importing a song and sorting it."""
+    with Session(get_engine()) as s:
+        LibraryService(s).set_track_tags(track_id, [tag_id])
+        s.commit()
+
+
 def picks() -> list[Pick]:
     with Session(get_engine()) as s:
         return HypothesisService(s, AnalysisThresholds()).pick(limit=10, skip=())
@@ -84,8 +92,9 @@ def test_requires_login(client: TestClient) -> None:
 
 
 def test_generates_checks_and_picks(api: TestClient, gemini: respx.Route) -> None:
-    fill(api)
+    tag = fill(api)
     waiting = add(api, "まだ聴いていない曲", "歌手A")
+    tag_waiting(waiting, tag)
     gemini.return_value = answer(draft(), draft(tags=["知らないタグ"]))
 
     preview = api.get("/api/hypotheses").json()["preview"]["built"]["payload"]
@@ -112,7 +121,7 @@ def test_generates_checks_and_picks(api: TestClient, gemini: respx.Route) -> Non
     assert hypothesis["genres"] == ["shoegaze"]
 
     [pick] = picks()
-    assert (pick.track.id, pick.basis, pick.match) == (waiting, "supported", "artist")
+    assert (pick.track.id, pick.basis) == (waiting, "supported")
 
     with Session(get_engine()) as s:
         run = s.scalars(select(AnalysisRun)).one()
@@ -196,8 +205,9 @@ def test_too_few_ratings_ask_nothing_of_gemini(api: TestClient, gemini: respx.Ro
 
 
 def test_without_a_key_tracks_are_still_picked_from_tag_tendencies(api: TestClient) -> None:
-    fill(api)
+    tag = fill(api)
     waiting = add(api, "まだ聴いていない曲", "歌手A")
+    tag_waiting(waiting, tag)
 
     assert api.get("/api/hypotheses").json()["gemini_enabled"] is False
     result = api.post("/api/hypotheses/generate")

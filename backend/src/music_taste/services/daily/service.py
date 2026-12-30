@@ -2,6 +2,8 @@
 
 The songs are chosen on the first visit of a day and stored, so the record does not change
 until the next one. No AI is involved, and nothing here is sent to Gemini.
+Likes are not counted per artist: Spotify's Developer Policy (III.13) forbids analyzing
+Spotify Content. An artist only matters for variety within one record.
 """
 
 from __future__ import annotations
@@ -29,7 +31,6 @@ MAX_PER_ARTIST = 2
 # unless there is nothing else.
 REST_DAYS = 14
 
-LABEL_ARTIST = "好きなアーティスト"
 LABEL_WAITING = "評価待ち"
 LABEL_AGAIN = "もう一度"
 
@@ -112,7 +113,7 @@ class DailyService:
             self._session.expire_all()
 
     def _choose(self, day: date, on_record: set[int]) -> list[tuple[TrackSummary, str]]:
-        """In this order: the picks, liked artists, any unrated song, songs liked long ago."""
+        """In this order: the picks, any unrated song, songs liked long ago."""
         library = self._library.list_tracks()
         playable = [t for t in library if (t.spotify_url or "").startswith(_PLAYABLE)]
         by_id = {t.id: t for t in playable}
@@ -137,18 +138,12 @@ class DailyService:
         # The same order all day, another one tomorrow.
         shuffled = list(playable)
         random.Random(day.toordinal()).shuffle(shuffled)  # noqa: S311  (not for security)
-        likes = Counter(t.primary_artist for t in library if t.verdict is Verdict.LIKE)
-        dislikes = Counter(t.primary_artist for t in library if t.verdict is Verdict.DISLIKE)
-        unrated = [t for t in shuffled if not t.is_rated]
-        unknown = [t for t in unrated if not likes[t.primary_artist]]
-        unknown.sort(key=lambda t: dislikes[t.primary_artist] > 0)  # disliked artists last
         liked = sorted(
             (t for t in playable if t.verdict is Verdict.LIKE),
             key=lambda t: t.rated_at or t.created_at,
         )
         waiting: list[tuple[TrackSummary, str]] = [
-            *((t, LABEL_ARTIST) for t in unrated if likes[t.primary_artist] > 0),
-            *((t, LABEL_WAITING) for t in unknown),
+            *((t, LABEL_WAITING) for t in shuffled if not t.is_rated),
             *((t, LABEL_AGAIN) for t in liked),
         ]
         fresh = [x for x in waiting if x[0].id not in resting]

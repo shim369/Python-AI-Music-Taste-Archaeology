@@ -7,11 +7,13 @@ from typing import Literal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from music_taste.api.deps import SessionDep, SettingsDep, require_login
+from music_taste.api.deps import SessionDep, SettingsDep, require_login, song_names
 from music_taste.database.models import Verdict
 from music_taste.services.daily.service import DailyRecord, DailyService, DailySong
 
-router = APIRouter(prefix="/api/daily", tags=["daily"], dependencies=[Depends(require_login)])
+router = APIRouter(
+    prefix="/api/daily", tags=["daily"], dependencies=[Depends(require_login), Depends(song_names)]
+)
 
 
 class Answer(BaseModel):

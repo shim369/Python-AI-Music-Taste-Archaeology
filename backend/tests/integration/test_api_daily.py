@@ -11,17 +11,17 @@ from sqlalchemy.orm import Session
 
 from music_taste.config import AnalysisThresholds
 from music_taste.database.models import (
-    Artist,
     DailyTrack,
-    MetadataSource,
     RatingEvent,
-    Track,
-    TrackArtist,
+    TrackOriginKind,
     Verdict,
 )
-from music_taste.schemas.library import RatingInput, TagInput
+from music_taste.schemas.library import ManualTrackInput, RatingInput, TagInput
+from music_taste.schemas.spotify import SpotifyTrack
 from music_taste.services.daily.service import RECORD_SIZE, DailyRecord, DailyService
 from music_taste.services.library import LibraryService, NotFoundError
+from music_taste.services.spotify.importer import SpotifyImporter
+from tests.spotify_data import track_json
 
 ZONE = ZoneInfo("Asia/Tokyo")
 NOON = datetime(2026, 12, 29, 3, 0, tzinfo=UTC)  # 12:00 in Tokyo
@@ -29,19 +29,11 @@ NOON = datetime(2026, 12, 29, 3, 0, tzinfo=UTC)  # 12:00 in Tokyo
 
 def add(session: Session, n: int, artist: str = "", *, playable: bool = True) -> int:
     name = artist or f"歌手{n}"
-    row = session.scalar(select(Artist).where(Artist.name == name)) or Artist(
-        name=name, normalized_name=name, metadata_source=MetadataSource.SPOTIFY
-    )
-    track = Track(
-        title=f"曲{n}",
-        normalized_key=f"曲{n}",
-        metadata_source=MetadataSource.SPOTIFY,
-        spotify_url=f"https://open.spotify.com/track/s{n}" if playable else None,
-        artist_links=[TrackArtist(artist=row, position=0)],
-    )
-    session.add(track)
-    session.flush()
-    return track.id
+    if not playable:
+        song = ManualTrackInput(title=f"曲{n}", artists=[name])
+        return LibraryService(session).add_manual_track(song).track.id
+    track = SpotifyTrack.model_validate(track_json(f"s{n}", f"曲{n}", artists=((name, name),)))
+    return SpotifyImporter(session).import_tracks([track], TrackOriginKind.SAVED).track_ids[0]
 
 
 def rate(session: Session, track_id: int, verdict: Verdict = Verdict.LIKE) -> None:
@@ -77,7 +69,7 @@ def test_the_record_stays_the_same_all_day_in_tokyo(session: Session) -> None:
     assert not set(ids(tomorrow)) & set(ids(first))
 
 
-def test_picks_come_first_then_liked_artists_then_the_rest(session: Session) -> None:
+def test_picks_come_first_then_unrated_songs_then_liked_ones(session: Session) -> None:
     library = LibraryService(session)
     tag = library.create_tag(TagInput(name="夜に聴く")).id
     for i in range(6):
@@ -89,17 +81,14 @@ def test_picks_come_first_then_liked_artists_then_the_rest(session: Session) -> 
     tagged = add(session, 200)
     library.set_track_tags(tagged, [tag])
     rate(session, add(session, 201, "歌手C"))
-    by_liked_artist = add(session, 202, "歌手C")
-    waiting = [add(session, 210 + i) for i in range(2)]
+    # An artist with liked songs gets no priority: that would analyze Spotify Content.
+    waiting = [add(session, 202, "歌手C"), *(add(session, 210 + i) for i in range(2))]
     add(session, 220, "歌手A", playable=False)
 
     songs = service(session).today(NOON).songs
 
-    assert [(s.track.id, s.label) for s in songs[:2]] == [
-        (tagged, "#夜に聴く"),
-        (by_liked_artist, "好きなアーティスト"),
-    ]
-    assert {(s.track.id, s.label) for s in songs[2:4]} == {(i, "評価待ち") for i in waiting}
+    assert (songs[0].track.id, songs[0].label) == (tagged, "#夜に聴く")
+    assert {(s.track.id, s.label) for s in songs[1:4]} == {(i, "評価待ち") for i in waiting}
     # Nothing unrated is left, so songs liked before come back.
     assert [s.label for s in songs[4:]] == ["もう一度", "もう一度"]
     assert all(s.track.verdict is Verdict.LIKE and not s.answered for s in songs[4:])
@@ -114,16 +103,6 @@ def test_one_artist_does_not_fill_the_record_while_others_wait(session: Session)
 
     artists = [s.track.artists[0] for s in service(session).today(NOON).songs]
     assert artists.count("歌手A") == 2
-
-
-def test_artists_who_were_only_disliked_come_after_unknown_ones(session: Session) -> None:
-    rate(session, add(session, 0, "歌手A"), Verdict.DISLIKE)
-    disliked = add(session, 1, "歌手A")
-    others = [add(session, i) for i in range(2, 7)]
-
-    songs = ids(service(session).today(NOON))
-    assert set(songs[:5]) == set(others)
-    assert songs[5] == disliked
 
 
 def test_an_empty_library_gives_no_songs_and_a_short_record_fills_up(session: Session) -> None:

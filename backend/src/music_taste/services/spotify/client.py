@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any, Literal, Protocol
 from urllib.parse import urlencode
@@ -27,6 +27,7 @@ from music_taste.schemas.spotify import (
     RecentlyPlayedResponse,
     SavedTrackPage,
     SearchResponse,
+    SeveralTracks,
     SpotifyPlaylist,
     SpotifyTrack,
     SpotifyUser,
@@ -44,7 +45,8 @@ API_BASE = "https://api.spotify.com/v1"
 SEARCH_LIMIT_MAX = 10  # February 2026 development-mode limit
 PAGE_LIMIT_MAX = 50
 SEARCH_CACHE_TTL = timedelta(days=1)
-TRACK_CACHE_TTL = timedelta(days=7)
+TRACK_CACHE_TTL = timedelta(days=1)
+TRACKS_PER_REQUEST = 50
 RETRY_DELAY_SECONDS = 1.0
 
 TimeRange = Literal["short_term", "medium_term", "long_term"]
@@ -121,6 +123,21 @@ class SpotifyClient:
 
     def get_track(self, track_id: str) -> SpotifyTrack:
         return _parse(SpotifyTrack, self._get(f"/tracks/{track_id}", cache_ttl=TRACK_CACHE_TTL))
+
+    def tracks(self, track_ids: Sequence[str]) -> list[SpotifyTrack | None]:
+        """Several tracks at once, in the order asked for. None: Spotify does not have it.
+
+        The place in the list counts, not the ID: Spotify may answer with the same song
+        under another ID that is available in the user's country.
+        """
+        if not track_ids:
+            return []
+        if len(track_ids) > TRACKS_PER_REQUEST:
+            raise ValueError(f"at most {TRACKS_PER_REQUEST} tracks per request")
+        found = _parse(SeveralTracks, self._get("/tracks", {"ids": ",".join(track_ids)})).tracks
+        if len(found) != len(track_ids):
+            raise SpotifyResponseError()
+        return found
 
     def saved_tracks(self, *, max_items: int) -> list[SpotifyTrack]:
         """The user's saved tracks, newest first, paging with offset up to `max_items`."""

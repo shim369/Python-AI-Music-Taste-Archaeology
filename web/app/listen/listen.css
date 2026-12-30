@@ -115,10 +115,10 @@
   position: relative;
   width: var(--sleeve);
   aspect-ratio: 1;
-  animation: arrive 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
-/* The artwork stays as Spotify delivers it: whole, and with nothing on top. */
+/* The artwork stays as Spotify delivers it: whole, with nothing on top, and it never moves.
+   Only the record behind it does. */
 .sleeve img,
 .sleeve .blank {
   position: relative;
@@ -135,6 +135,7 @@
   inset: 2%;
   transform: translateX(4%);
   transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: arrive 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .is-playing .disc {
@@ -171,10 +172,10 @@
   }
 }
 
+/* A new song: its record comes out of the sleeve. */
 @keyframes arrive {
   from {
-    opacity: 0;
-    transform: translateX(60px);
+    transform: translateX(-2%);
   }
 }
 
@@ -307,8 +308,17 @@
 }
 
 .crate li {
+  position: relative;
   flex: none;
   width: 116px;
+}
+
+/* Beside the words, clear of the artwork. */
+.crate .open-spotify {
+  top: 120px;
+  bottom: auto;
+  width: 24px;
+  height: 36px;
 }
 
 .crate button {
@@ -321,11 +331,10 @@
   background: none;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.crate button:hover {
-  transform: translateY(-6px);
+.crate button:hover .name {
+  color: var(--red);
 }
 
 .crate button[aria-current] {
@@ -351,6 +360,7 @@
 
 .crate .name,
 .crate .artist {
+  margin-right: 22px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -392,7 +402,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sleeve,
+  .disc,
   .is-playing .disc i,
   .is-loading .disc i {
     animation: none;
@@ -400,7 +410,6 @@
 
   .disc,
   .dial button::after,
-  .crate button,
   .mark svg {
     transition: none;
   }
