@@ -12,4 +12,4 @@ uv run music-taste --help   # migrate / copy-db / hash-password
 
 - `main.py`: Vercel が読むエントリーポイント（`main:app`）。
 - `src/music_taste/api/`: API のルート。一覧は [docs/api.md](../docs/api.md)。
-- `migrations/`: Alembic のマイグレーション。Vercel ではビルドのときに `music-taste migrate --hosted` が走ります（DB がまだないときは警告を出して飛ばします）。
+- `migrations/`: Alembic のマイグレーション。Vercel では、本番のデプロイのビルドで `music-taste migrate --hosted` が走ります（プレビューと、DB がまだないときは飛ばします）。

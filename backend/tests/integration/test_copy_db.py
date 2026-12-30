@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
+from music_taste import cli
 from music_taste.cli import main
 from music_taste.database import build_engine, build_session_factory, session_scope
 from music_taste.database.copy import CopyError, copy_database
@@ -111,6 +112,7 @@ def test_cli_hosted_migrate_skips_without_a_hosted_database(
 ) -> None:
     # The first Vercel import runs before Postgres is connected; the build must not fail.
     monkeypatch.setenv("MUSIC_TASTE_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("VERCEL_ENV", "production")
 
     assert main(["migrate", "--hosted"]) == 0
 
@@ -118,9 +120,26 @@ def test_cli_hosted_migrate_skips_without_a_hosted_database(
     assert not (tmp_path / "app.db").exists()
 
 
+@pytest.mark.parametrize(("environment", "exit_code"), [("preview", 0), (None, 1), ("", 1)])
+def test_cli_hosted_migrate_touches_the_database_only_in_production(
+    environment: str | None, exit_code: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A preview may hold the production connection string, and a migration can delete data.
+    database = tmp_path / "production.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{database}")
+    monkeypatch.setattr(cli, "upgrade_to_head", lambda url: pytest.fail("migrated"))
+    if environment is not None:
+        monkeypatch.setenv("VERCEL_ENV", environment)
+
+    assert main(["migrate", "--hosted"]) == exit_code
+
+    assert not database.exists()
+
+
 def test_cli_hosted_migrate_runs_on_postgres(
     postgres_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("DATABASE_URL", postgres_url)
+    monkeypatch.setenv("VERCEL_ENV", "production")
 
     assert main(["migrate", "--hosted"]) == 0

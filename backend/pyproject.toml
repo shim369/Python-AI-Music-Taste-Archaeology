@@ -77,6 +77,7 @@ dev = [
 ]
 
 # Vercel deploys backend/ as one Python function (see ../vercel.json).
-# The build runs after the dependencies are installed and migrates the hosted database.
+# The build runs after the dependencies are installed. A production deployment migrates the
+# hosted database; a preview does not.
 [tool.vercel.scripts]
 build = "PYTHONPATH=src python -m music_taste.cli migrate --hosted"

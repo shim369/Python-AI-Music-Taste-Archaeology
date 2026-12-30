@@ -113,7 +113,7 @@ MUSIC_TASTE_TEST_POSTGRES_URL=postgresql://postgres:postgres@127.0.0.1:5432/musi
 | API の入口 | `backend/main.py` の `app`。Python の関数として動き、最長60秒 |
 | 関数の場所 | シンガポール（`sin1`）。DB との往復を短くするため、DB と同じ地域にする |
 | Python の版と依存 | `backend/.python-version`、`backend/pyproject.toml`、`backend/uv.lock` |
-| マイグレーション | API のビルドのとき `music-taste migrate --hosted` が走る。DB の接続先がなければ、警告を出して飛ばす |
+| マイグレーション | 本番のデプロイで、API のビルドのとき `music-taste migrate --hosted` が走る。プレビューでは飛ばす。DB の接続先がなければ、警告を出して飛ばす |
 | データベース | Postgres。Vercel の関数はファイルを残せないので SQLite は使えない。つながるまで API は 503 を返し、ログイン画面にもそう出る |
 
 ### 1. Postgres を用意する
@@ -151,7 +151,7 @@ Settings → Environment Variables に入れます。全項目の説明は [back
 
 Gemini の2つがなくても、タグ案・仮説・地層の名前以外の機能は動きます。無料枠では、送った内容（自分のタグの名前、評価の集計、タグ案のボタンを押したときのコメント）が Google の製品の改善に使われます。
 
-プレビュー（PR ごとのデプロイ）のビルドでもマイグレーションが走ります。本番の DB を書き換えないよう、`DATABASE_URL` は Production だけに入れるか、プレビュー用に別の DB（Neon ならブランチ）を入れてください。Production だけに入れた場合、プレビューの画面には「データベースがまだつながっていません」と出ます。
+プレビュー（PR ごとのデプロイ）のビルドでは、マイグレーションは走りません。データを消すマイグレーションもあり、プレビューが本番の DB につながっていることがあるためです。見分けには `VERCEL_ENV` を使い、これがないとビルドを失敗させます。そのときは、環境変数の設定で「Automatically expose System Environment Variables」をオンにしてください。プレビューの画面からの書き込みは、つながっている DB に入ります。本番の DB に入れたくなければ、`DATABASE_URL` は Production だけに入れてください。その場合、プレビューの画面には「データベースがまだつながっていません」と出ます。
 
 環境変数を入れたら、Deployments から最新のデプロイを Redeploy します。ビルドログに `database is at the latest revision` と出れば、マイグレーションは済んでいます。
 

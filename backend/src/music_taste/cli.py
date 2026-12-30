@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import os
 import sys
 
 from music_taste.config import get_settings
@@ -24,8 +25,8 @@ def main(argv: list[str] | None = None) -> int:
     migrate.add_argument(
         "--hosted",
         action="store_true",
-        help="skip, instead of creating a local SQLite file, when no hosted database is set "
-        "(used by the Vercel build)",
+        help="for the Vercel build: only a production deployment migrates, and without a "
+        "hosted database it skips instead of creating a local SQLite file",
     )
 
     copy = commands.add_parser("copy-db", help="copy the library into another, empty database")
@@ -46,6 +47,21 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _migrate(*, hosted: bool) -> int:
+    if hosted:
+        # A preview may hold the connection string of the production database. Migrations can
+        # delete data, so they wait for the merge.
+        environment = os.environ.get("VERCEL_ENV")
+        if not environment:
+            print(
+                "ERROR: VERCEL_ENV is not set, so this may be a preview of the production "
+                "database. Turn on 'Automatically expose System Environment Variables' in the "
+                "project's environment variable settings and redeploy.",
+                file=sys.stderr,
+            )
+            return 1
+        if environment != "production":
+            print(f"skipped database migrations: this is a {environment} deployment")
+            return 0
     settings = get_settings()
     if hosted and settings.uses_sqlite:
         # Do not fail the build: the first import of the project usually runs before the
@@ -68,7 +84,8 @@ def _copy_db(source_url: str, target_url: str | None) -> int:
     if source_url == target_url:
         print("source and target are the same database", file=sys.stderr)
         return 2
-    # Both sides must be at the same revision; the latest migration only adds tables.
+    # Both sides must be at the same revision. This also removes names from Spotify that an
+    # older version stored in the source.
     upgrade_to_head(source_url)
     upgrade_to_head(target_url)
     source, target = build_engine(source_url), build_engine(target_url)
