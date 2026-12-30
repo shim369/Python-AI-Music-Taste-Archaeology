@@ -31,7 +31,6 @@ class SpotifyAlbumRef(_Lenient):
     id: str | None = None
     name: str
     images: list[SpotifyImage] = Field(default_factory=list)
-    release_date: str | None = None
 
     def best_image_url(self, target_width: int = 300) -> str | None:
         """The smallest image at least `target_width` wide, else the largest available."""
@@ -54,18 +53,12 @@ class SpotifyTrack(_Lenient):
     name: str
     artists: list[SpotifyArtistRef] = Field(default_factory=list)
     album: SpotifyAlbumRef | None = None
-    duration_ms: int | None = None
-    external_ids: dict[str, str] = Field(default_factory=dict)
     external_urls: dict[str, str] = Field(default_factory=dict)
     is_local: bool = False
 
     @property
     def spotify_url(self) -> str | None:
         return self.external_urls.get("spotify")
-
-    @property
-    def isrc(self) -> str | None:
-        return self.external_ids.get("isrc")
 
 
 class TrackPage(_Lenient):
@@ -78,6 +71,10 @@ class TrackPage(_Lenient):
 
 class SearchResponse(_Lenient):
     tracks: TrackPage = Field(default_factory=TrackPage)
+
+
+class SeveralTracks(_Lenient):
+    tracks: list[SpotifyTrack | None]
 
 
 class SavedTrackItem(_Lenient):

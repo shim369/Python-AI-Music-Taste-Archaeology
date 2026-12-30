@@ -11,6 +11,7 @@ from sqlalchemy.orm.interfaces import ORMOption
 from music_taste.database.models import (
     Album,
     Artist,
+    MetadataSource,
     RatingEvent,
     Tag,
     Track,
@@ -60,10 +61,14 @@ class ArtistRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def find_by_normalized_name(self, normalized_name: str) -> Artist | None:
+    def find_manual(self, normalized_name: str) -> Artist | None:
+        """An artist the user typed in. Rows that came from Spotify are not reused."""
         stmt = (
             select(Artist)
-            .where(Artist.normalized_name == normalized_name)
+            .where(
+                Artist.normalized_name == normalized_name,
+                Artist.metadata_source == MetadataSource.MANUAL,
+            )
             .order_by(Artist.id)
             .limit(1)
         )

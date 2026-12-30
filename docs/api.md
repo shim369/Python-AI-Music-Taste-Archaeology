@@ -33,6 +33,17 @@ MUSIC_TASTE_COOKIE_SECURE=false uv run uvicorn music_taste.api.main:app --reload
 | POST | `/api/tags/{id}/merge` | `{"target_id"}` に統合して、このタグを削除 |
 | GET | `/api/export/tracks.csv` | 全曲の CSV |
 
+### 曲名とジャケット
+
+Spotify の曲について DB に残すのは Spotify ID と、自分で付けた評価・タグ・コメントだけです。曲名・アーティスト名・アルバム名・ジャケットの URL は、`GET /tracks?ids=`（50曲ずつ）で読み、写しを `spotify_cache` に1日だけ置きます（[Developer Terms](https://developer.spotify.com/terms) IV.3.1、`services/spotify/copies.py`）。
+
+- 曲名を返す API は、写しがない曲や期限が切れた曲を先に読み直します。その日の最初の1回だけ遅くなります
+- 読めないときも画面は開き、曲名は「（曲名を読めません）」になります。失敗したあと1分は Spotify に聞きません
+- Spotify からなくなった曲は「（Spotify にない曲）」になります。評価とタグは残ります
+- 期限の切れた写しは、次に読み直すときに消します
+- 手動登録の曲名は自分で入力したものなので、そのまま残します
+- 曲名を読めない曲がある間は、コメントに曲名が入っていないかを確かめられないため、Gemini には送りません（`names_unread`、503）
+
 ## 今日の盤（ホーム）
 
 | メソッド | パス | 内容 |
@@ -112,7 +123,7 @@ Gemini のエラーは `gemini_not_configured`（503）、`gemini_rejected`（50
 
 | メソッド | パス | 内容 |
 |---|---|---|
-| GET | `/api/spotify/status` | 設定済みか、接続中か、アカウント名 |
+| GET | `/api/spotify/status` | 設定済みか、接続中か、アカウント名。`songs` は Spotify の曲数、`songs_named` はそのうち曲名の写しがある曲数、`names_error` は読めなかった理由 |
 | POST | `/api/spotify/login` | Spotify の同意画面の URL を返す。画面はこの URL に移動する |
 | GET | `/api/spotify/callback` | Spotify から戻る先（`MUSIC_TASTE_SPOTIFY_REDIRECT_URI`）。終わると `MUSIC_TASTE_SPOTIFY_RETURN_PATH`（既定 `/spotify`）に `?spotify=connected` か `?spotify=error&reason=cancelled|failed|unavailable` に移動する |
 | GET | `/api/spotify/search` | 検索 `q`, `offset`（1回10件まで）。登録済みの曲には `in_library: true` |

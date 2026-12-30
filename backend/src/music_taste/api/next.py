@@ -10,14 +10,16 @@ from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from music_taste.api.deps import SessionDep, SettingsDep, require_login
+from music_taste.api.deps import SessionDep, SettingsDep, require_login, song_names
 from music_taste.config import Settings
 from music_taste.database.models import Verdict
 from music_taste.services.next.service import NextPage, NextService, NextSong
 from music_taste.services.spotify.client import SpotifyClient
 from music_taste.services.spotify.factory import open_spotify
 
-router = APIRouter(prefix="/api/next", tags=["next"], dependencies=[Depends(require_login)])
+router = APIRouter(
+    prefix="/api/next", tags=["next"], dependencies=[Depends(require_login), Depends(song_names)]
+)
 
 SpotifyId = Annotated[str, Path(max_length=64, pattern=r"^[A-Za-z0-9]+$")]
 

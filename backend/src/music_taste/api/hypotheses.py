@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from music_taste.api.deps import SessionDep, SettingsDep, require_login
+from music_taste.api.deps import SessionDep, SettingsDep, require_login, song_names
 from music_taste.api.errors import error_response
 from music_taste.services.gemini.client import TIMEOUT, open_gemini
 from music_taste.services.gemini.errors import GeminiError
@@ -19,7 +19,9 @@ from music_taste.services.hypothesis.service import (
     ReviseResult,
 )
 
-router = APIRouter(prefix="/api", tags=["hypotheses"], dependencies=[Depends(require_login)])
+router = APIRouter(
+    prefix="/api", tags=["hypotheses"], dependencies=[Depends(require_login), Depends(song_names)]
+)
 
 
 class HypothesesState(BaseModel):

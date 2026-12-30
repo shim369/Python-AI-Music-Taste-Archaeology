@@ -23,6 +23,7 @@ from music_taste.database.models import (
 from music_taste.services.analysis.stats import Finding
 from music_taste.services.gemini.client import JsonModel
 from music_taste.services.gemini.errors import GeminiError
+from music_taste.services.gemini.names import require_names
 from music_taste.services.gemini.payload import BuiltPayload, GeminiPayload, build_payload
 from music_taste.services.gemini.run import ask
 from music_taste.services.hypothesis.picks import JudgedRule, Pick, pick_tracks
@@ -262,6 +263,7 @@ class HypothesisService:
         prompt: str,
         schema: dict[str, Any],
     ) -> tuple[AnalysisRun, list[Draft]]:
+        require_names(lib.tracks)
         run, answer = ask(
             self._session,
             llm,

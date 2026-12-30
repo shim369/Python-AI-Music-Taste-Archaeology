@@ -16,13 +16,21 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
-from music_taste.api.deps import SessionDep, SettingsDep, get_engine, require_login
+from music_taste.api.deps import (
+    SessionDep,
+    SettingsDep,
+    get_engine,
+    read_names,
+    require_login,
+    song_names,
+)
 from music_taste.api.errors import error_response
 from music_taste.config import Settings
 from music_taste.database import build_session_factory, session_scope
 from music_taste.database.models import Track, TrackOriginKind, TrackRating
 from music_taste.schemas.spotify import SpotifyPlaylist, SpotifyTrack
 from music_taste.services.spotify.client import SEARCH_LIMIT_MAX
+from music_taste.services.spotify.copies import count_copies
 from music_taste.services.spotify.disconnect import (
     DisconnectPreview,
     DisconnectSummary,
@@ -57,6 +65,10 @@ class SpotifyStatus(BaseModel):
     connected: bool
     display_name: str | None
     playlist_ready: bool = False
+    # Songs from Spotify, how many of them have a name today, and why the others do not.
+    songs: int = 0
+    songs_named: int = 0
+    names_error: str | None = None
     attribution: str = ATTRIBUTION
 
 
@@ -164,15 +176,20 @@ def _playlist_item(playlist: SpotifyPlaylist) -> PlaylistItem:
 
 
 @router.get("/status")
-def spotify_status(settings: SettingsDep) -> SpotifyStatus:
+def spotify_status(session: SessionDep, settings: SettingsDep) -> SpotifyStatus:
     if not settings.spotify_enabled:
         return SpotifyStatus(configured=False, connected=False, display_name=None)
+    names_error = read_names(session, settings)
+    copies = count_copies(session)
     token = token_store(settings, get_engine()).load()
     return SpotifyStatus(
         configured=True,
         connected=token is not None,
         display_name=token.display_name if token else None,
         playlist_ready=token is not None and set(PLAYLIST_SCOPES).issubset(token.scope.split()),
+        songs=copies.songs,
+        songs_named=copies.named,
+        names_error=names_error,
     )
 
 
@@ -263,7 +280,8 @@ def search(session: SessionDep, settings: SettingsDep, q: str, offset: int = 0) 
     )
 
 
-@router.post("/tracks")
+# Both compare with the songs in the library by name, hence `song_names`.
+@router.post("/tracks", dependencies=[Depends(song_names)])
 def add_from_spotify(
     data: AddFromSpotify, session: SessionDep, settings: SettingsDep
 ) -> ImportSummary:
@@ -272,7 +290,7 @@ def add_from_spotify(
     return SpotifyImporter(session).import_tracks([track], TrackOriginKind.SEARCH)
 
 
-@router.post("/import", response_model=None)
+@router.post("/import", response_model=None, dependencies=[Depends(song_names)])
 def import_library(data: ImportRequest, settings: SettingsDep) -> ImportResult | JSONResponse:
     """Each source commits on its own, so a later failure keeps the earlier results."""
     invalid = [s for s in data.sources if s not in LIBRARY_SOURCES]

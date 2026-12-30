@@ -169,7 +169,7 @@ uv run music-taste copy-db --source sqlite:///data/app.db --target "<production 
 ```
 
 - Both databases must be on the latest migration, and the target must be empty.
-- Tracks, ratings, rating history, tags, analyses and hypotheses are copied. The Spotify token is not, so sign in again at `/spotify`.
+- Tracks, ratings, rating history, tags, analyses and hypotheses are copied. The Spotify token is not, so sign in again at `/spotify`; the names of songs from Spotify are then read again.
 
 ### 7. Check that it works
 

@@ -98,6 +98,9 @@ export interface SpotifyStatus {
   connected: boolean;
   display_name: string | null;
   playlist_ready: boolean;
+  songs: number;
+  songs_named: number; // with a name read from Spotify today
+  names_error: string | null;
   attribution: string;
 }
 

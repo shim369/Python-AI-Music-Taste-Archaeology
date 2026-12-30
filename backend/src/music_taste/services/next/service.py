@@ -32,7 +32,6 @@ from sqlalchemy.orm import Session
 from music_taste.config import AnalysisThresholds
 from music_taste.database.base import utc_now
 from music_taste.database.models import (
-    Artist,
     CheckVerdict,
     DailyTrack,
     TrackOriginKind,
@@ -335,17 +334,14 @@ class NextService:
         return songs, "ok"
 
     def _seeds(self, taste: _Taste, tuned: _Tuned | None, rng: random.Random) -> Iterator[_Seed]:
-        spotify_ids: dict[int, str | None] = {
-            row.id: row.spotify_id
-            for row in self._session.execute(select(Artist.id, Artist.spotify_id))
-        }
-
-        def by_artist(artist_id: int, name: str, reason: str) -> _Seed:
+        def by_artist(artist_id: str, name: str, reason: str) -> _Seed:
             quoted = name.replace('"', " ")
-            return _Seed(f'artist:"{quoted}"', reason, name, spotify_ids.get(artist_id))
+            # An artist the user typed in has no Spotify ID and is recognized by name.
+            known = None if artist_id.startswith("manual:") else artist_id
+            return _Seed(f'artist:"{quoted}"', reason, name, known)
 
-        main: dict[int, str] = {}
-        guests: dict[int, tuple[str, str]] = {}  # artist -> name, song they are on
+        main: dict[str, str] = {}
+        guests: dict[str, tuple[str, str]] = {}  # artist -> name, song they are on
         for t in taste.tracks:
             if t.artist_ids:
                 main.setdefault(t.artist_ids[0], t.artists[0])
@@ -385,7 +381,7 @@ class NextService:
         )
 
 
-def _station_artists(taste: _Taste, tag_ids: frozenset[int]) -> set[int]:
+def _station_artists(taste: _Taste, tag_ids: frozenset[int]) -> set[str]:
     """Main artists of songs with these tags, unless the user dislikes them."""
     return {
         t.artist_ids[0]

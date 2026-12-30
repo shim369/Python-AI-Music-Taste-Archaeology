@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -30,7 +30,13 @@ from music_taste.repositories.library import (
     TrackRepository,
 )
 from music_taste.schemas.library import ManualTrackInput, RatingInput, TagInput
+from music_taste.services.spotify.copies import TrackCopy, read_copies
 from music_taste.utils.normalize import loose_track_key, normalize_text, track_key
+
+SPOTIFY_TRACK_URL = "https://open.spotify.com/track/"
+# Stand in for a title: Spotify could not be asked today, or no longer has the song.
+UNREAD_TITLE = "（曲名を読めません）"
+GONE_TITLE = "（Spotify にない曲）"
 
 # --- Errors ---------------------------------------------------------------
 
@@ -62,9 +68,9 @@ class TrackSummary:
     pseudonym: str
     title: str
     artists: tuple[str, ...]
-    artist_ids: tuple[int, ...]
+    # Same artist, same ID. Spotify's for songs from Spotify, "manual:1" for the user's own.
+    artist_ids: tuple[str, ...]
     album: str | None
-    album_id: int | None
     image_url: str | None
     spotify_url: str | None
     metadata_source: MetadataSource
@@ -77,6 +83,8 @@ class TrackSummary:
     tag_ids: tuple[int, ...]
     tags_reviewed: bool
     created_at: datetime
+    # False while the title and artists of a Spotify song could not be read.
+    named: bool = True
 
     @property
     def primary_artist(self) -> str:
@@ -124,19 +132,60 @@ class AddTrackResult:
     possible_duplicates: tuple[TrackSummary, ...]
 
 
-def summarize(track: Track) -> TrackSummary:
+@dataclass(frozen=True)
+class _Description:
+    """What a song is called. The user's words for manual tracks, Spotify's for the others."""
+
+    title: str
+    artists: tuple[str, ...] = ()
+    artist_ids: tuple[str, ...] = ()
+    album: str | None = None
+    image_url: str | None = None
+    named: bool = True
+
+
+def _describe(track: Track, copies: Mapping[str, TrackCopy | None]) -> _Description:
+    spotify_id = track.spotify_id
+    from_spotify = track.metadata_source is MetadataSource.SPOTIFY
+    if from_spotify and spotify_id is not None and spotify_id in copies:
+        copy = copies[spotify_id]
+        if copy is None:
+            return _Description(GONE_TITLE)
+        return _Description(
+            title=copy.title,
+            artists=tuple(name for _, name in copy.artists),
+            artist_ids=tuple(artist_id for artist_id, _ in copy.artists),
+            album=copy.album,
+            image_url=copy.image_url,
+        )
+    # Manual tracks. Also Spotify songs from before Dec 31, 2026, whose names are still in the
+    # database, on a day when Spotify cannot be asked. New ones have no name there.
+    if not track.title:
+        return _Description(UNREAD_TITLE, named=False)
+    return _Description(
+        title=track.title,
+        artists=tuple(link.artist.name for link in track.artist_links),
+        artist_ids=tuple(
+            link.artist.spotify_id or f"manual:{link.artist_id}" for link in track.artist_links
+        ),
+        album=track.album.title if track.album else None,
+        image_url=track.album.image_url if track.album else None,
+    )
+
+
+def summarize(track: Track, copies: Mapping[str, TrackCopy | None]) -> TrackSummary:
+    about = _describe(track, copies)
     rating = track.rating
     links = sorted(track.tag_links, key=lambda link: link.tag.name)
     return TrackSummary(
         id=track.id,
         pseudonym=track.pseudonym,
-        title=track.title,
-        artists=tuple(link.artist.name for link in track.artist_links),
-        artist_ids=tuple(link.artist_id for link in track.artist_links),
-        album=track.album.title if track.album else None,
-        album_id=track.album_id,
-        image_url=track.album.image_url if track.album else None,
-        spotify_url=track.spotify_url,
+        title=about.title,
+        artists=about.artists,
+        artist_ids=about.artist_ids,
+        album=about.album,
+        image_url=about.image_url,
+        spotify_url=SPOTIFY_TRACK_URL + track.spotify_id if track.spotify_id else track.spotify_url,
         metadata_source=track.metadata_source,
         origins=tuple(sorted(o.origin for o in track.origins)),
         verdict=rating.verdict if rating else Verdict.UNRATED,
@@ -147,6 +196,7 @@ def summarize(track: Track) -> TrackSummary:
         tag_ids=tuple(link.tag_id for link in links),
         tags_reviewed=track.tags_reviewed_at is not None,
         created_at=track.created_at,
+        named=about.named,
     )
 
 
@@ -166,13 +216,16 @@ class LibraryService:
     def add_manual_track(self, data: ManualTrackInput) -> AddTrackResult:
         """Register a track by hand. Exact duplicates are rejected; near matches are reported."""
         key = track_key(data.title, data.primary_artist)
-        existing = self._tracks.get_by_key(key)
-        if existing is not None:
-            raise DuplicateTrackError(existing.id)
+        library = self.list_tracks()
+        same = next((t.id for t in library if track_key(t.title, t.primary_artist) == key), None)
+        if same is None and (row := self._tracks.get_by_key(key)) is not None:
+            same = row.id
+        if same is not None:
+            raise DuplicateTrackError(same)
 
         loose = loose_track_key(data.title, data.primary_artist)
         candidates = tuple(
-            t for t in self.list_tracks() if loose_track_key(t.title, t.primary_artist) == loose
+            t for t in library if loose_track_key(t.title, t.primary_artist) == loose
         )
 
         # Resolve existing rows before building the new track so autoflush never sees it half-built.
@@ -191,10 +244,11 @@ class LibraryService:
         return AddTrackResult(track=self.get_track(track.id), possible_duplicates=candidates)
 
     def get_track(self, track_id: int) -> TrackSummary:
-        return summarize(self._require_track(track_id))
+        return self._summary(self._require_track(track_id))
 
     def list_tracks(self, track_filter: TrackFilter | None = None) -> list[TrackSummary]:
-        summaries = [summarize(t) for t in self._tracks.list_all()]
+        copies = read_copies(self._session)
+        summaries = [summarize(t, copies) for t in self._tracks.list_all()]
         if track_filter is None:
             return summaries
         return [s for s in summaries if track_filter.matches(s)]
@@ -225,7 +279,7 @@ class LibraryService:
                 RatingEvent(verdict=data.verdict, score=data.score, occurred_at=now)
             )
         self._session.flush()
-        return summarize(track)
+        return self._summary(track)
 
     def clear_rating(self, track_id: int) -> TrackSummary:
         """Removes the current rating. The history keeps an 'unrated' entry."""
@@ -234,7 +288,7 @@ class LibraryService:
             track.rating = None
             track.rating_events.append(RatingEvent(verdict=Verdict.UNRATED, occurred_at=utc_now()))
             self._session.flush()
-        return summarize(track)
+        return self._summary(track)
 
     # Tags -----------------------------------------------------------------
 
@@ -307,7 +361,7 @@ class LibraryService:
             track.tags_reviewed_at = None
         self._session.flush()
         self._session.refresh(track)
-        return summarize(track)
+        return self._summary(track)
 
     # Rating queue ---------------------------------------------------------
 
@@ -331,6 +385,10 @@ class LibraryService:
 
     # Helpers --------------------------------------------------------------
 
+    def _summary(self, track: Track) -> TrackSummary:
+        ids = [track.spotify_id] if track.spotify_id else []
+        return summarize(track, read_copies(self._session, ids))
+
     def _require_track(self, track_id: int) -> Track:
         track = self._tracks.get(track_id)
         if track is None:
@@ -351,7 +409,7 @@ class LibraryService:
 
     def _get_or_create_manual_artist(self, name: str) -> Artist:
         normalized = normalize_text(name)
-        existing = self._artists.find_by_normalized_name(normalized)
+        existing = self._artists.find_manual(normalized)
         if existing is not None:
             return existing
         return Artist(name=name, normalized_name=normalized, metadata_source=MetadataSource.MANUAL)

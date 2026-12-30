@@ -18,7 +18,7 @@ from music_taste.database.models import AnalysisRun, Stratum, Verdict
 from music_taste.services.analysis import AnalysisService
 from music_taste.services.gemini.client import JsonModel
 from music_taste.services.gemini.errors import GeminiError, GeminiResponseError
-from music_taste.services.gemini.names import artist_names
+from music_taste.services.gemini.names import artist_names, require_names
 from music_taste.services.gemini.run import ask
 from music_taste.services.library import LibraryService, TagSummary, TrackSummary
 from music_taste.utils.normalize import normalize_text
@@ -141,6 +141,7 @@ class StrataService:
                 f"地層に名前を付けるには、評価とタグ付けの済んだ曲が{MIN_SONGS}曲以上ある月が"
                 f"{MIN_MONTHS}か月必要です。"
             )
+        require_names(tracks)
         run, answer = ask(
             self._session,
             llm,

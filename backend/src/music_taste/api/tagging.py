@@ -7,13 +7,15 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from music_taste.api.deps import SessionDep, SettingsDep, require_login
+from music_taste.api.deps import SessionDep, SettingsDep, require_login, song_names
 from music_taste.api.errors import error_response
 from music_taste.services.gemini.client import TIMEOUT, open_gemini
 from music_taste.services.gemini.errors import GeminiError
 from music_taste.services.tagging.service import TagSuggestions, TagSuggestionService
 
-router = APIRouter(prefix="/api", tags=["tagging"], dependencies=[Depends(require_login)])
+router = APIRouter(
+    prefix="/api", tags=["tagging"], dependencies=[Depends(require_login), Depends(song_names)]
+)
 
 
 class SuggestionState(BaseModel):
